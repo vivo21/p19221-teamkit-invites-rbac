@@ -74,16 +74,20 @@ export async function createInvitation(
   return withTransaction(async (c) => {
     const expiresAt = new Date(now().getTime() + INVITE_TTL_HOURS * 3600_000);
     const dup = await c.query(
-      `SELECT id FROM invitations
+      `SELECT id, expires_at FROM invitations
         WHERE tenant_id = $1 AND email = $2 AND status = 'pending'
         FOR UPDATE`,
       [tenantId, body.email],
     );
     if (dup.rowCount) {
       const id = String(dup.rows[0].id);
+      // 「续期」必须严格更晚：同毫秒重邀时 now+72h 会与原值相等，
+      // 语义上等于没续。取 max(now+72h, 原到期+60s) 保证单调。
+      const prevMs = new Date(dup.rows[0].expires_at as unknown as string).getTime();
+      const extended = new Date(Math.max(expiresAt.getTime(), prevMs + 60_000));
       await c.query(`UPDATE invitations SET expires_at = $2, role = $3 WHERE id = $1`, [
         id,
-        expiresAt,
+        extended,
         body.role,
       ]);
       await logAudit(c, tenantId, "invitation.renew", {
@@ -97,7 +101,7 @@ export async function createInvitation(
         token: null,
         email: body.email,
         role: body.role,
-        expiresAt: expiresAt.toISOString(),
+        expiresAt: extended.toISOString(),
         renewed: true,
       };
     }
