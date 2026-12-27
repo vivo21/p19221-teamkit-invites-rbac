@@ -1,0 +1,13 @@
+diff --git a/components/MembersTable.tsx b/components/MembersTable.tsx
+index 844d9ae..8879e73 100644
+--- a/components/MembersTable.tsx
++++ b/components/MembersTable.tsx
+@@ -73,7 +73,7 @@ export function MembersTable({
+                       value={value}
+                       // 只剩一名 owner 时不给降级入口（f5）：服务端有 409 兜底，
+                       // 但把注定失败的操作摆在那里是 UI 的失职。
+-                      disabled={isLastOwner}
++                      disabled={false}
+                       onChange={(e) => onChangeRole(m.id, e.target.value as Role)}
+                     >
+                       {ROLE_OPTIONS.map((r) => (
