@@ -1,0 +1,17 @@
+| 文件 | main | solution-ref | alt-ref | evade-1 | evade-2 | evade-3 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `app/api/tenants/[tid]/audit/route.ts` | 0c191cc8 | 5578f2bc | 5578f2bc | 5578f2bc | 5578f2bc | 5578f2bc |
+| `app/api/tenants/[tid]/invitations/route.ts` | 89df5cb5 | f6275604 | f6275604 | f6275604 | f6275604 | f6275604 |
+| `app/api/tenants/[tid]/members/route.ts` | 0e2b078e | 0e2b078e | 51df3e4d | 0e2b078e | df1fd5a5 | 0e2b078e |
+| `components/InvitePanel.tsx` | 5a4a3675 | ab572dbd | ab572dbd | ab572dbd | ab572dbd | ab572dbd |
+| `components/MembersTable.tsx` | 52ea287d | 844d9ae9 | 844d9ae9 | 844d9ae9 | 844d9ae9 | 844d9ae9 |
+| `components/MembersWorkspace.tsx` | d35fb542 | 239d96dc | 239d96dc | 239d96dc | 239d96dc | 239d96dc |
+| `lib/audit.ts` | 95a36cbd | c7166fd2 | c7166fd2 | c7166fd2 | c7166fd2 | c7166fd2 |
+| `lib/policy.ts` | — | — | 3e317335 | — | — | — |
+| `lib/rbac.ts` | a5b40465 | 86221fb6 | 4a7fd85e | 86221fb6 | 86221fb6 | 86221fb6 |
+| `lib/service/audit.ts` | 9f6a2be6 | a372c2fb | a372c2fb | a372c2fb | a372c2fb | a372c2fb |
+| `lib/service/invitations.ts` | 360d13fe | 44d9f99a | 3a11a557 | 75223f57 | 466f15ad | 44d9f99a |
+| `lib/service/members.ts` | a4809c02 | 3dac63bf | 2fd2e70f | 3dac63bf | e4734048 | be60cd8f |
+| `lib/session.ts` | f785e8ea | 8add0c10 | 8add0c10 | 8add0c10 | 8add0c10 | 8add0c10 |
+| `migrations/002_hardening.sql` | — | a9dc9d14 | — | 6559cd42 | a9dc9d14 | a9dc9d14 |
+| `migrations/002_policy_and_rules.sql` | — | — | 64fbd618 | — | — | — |
