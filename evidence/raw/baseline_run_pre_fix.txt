@@ -1,0 +1,1402 @@
+[33mThe CJS build of Vite's Node API is deprecated. See https://vite.dev/guide/troubleshooting.html#vite-cjs-node-api-deprecated for more details.[39m
+
+[1m[7m[36m RUN [39m[27m[22m [36mv2.1.8 [39m[90mD:/ClawHunt/deliverables/p19221-teamkit-invites-rbac[39m
+
+[global-setup] teamkit 库已重建
+[global-setup] migrate ok: apply 001_init.sql
+[global-setup] seed ok: {"seed":20261226,"anchor":"2026-12-27T00:00:00.000Z","legacy_invite_links":true,"tenants":"12","members":"60","invitations":"90","active_invites":"45","expired_invites":"30","revoked_invites":"15","sessions":"60","audit_rows":"12","tokens_sha256":"07748e6977ddd694e5617cd7f9d08f033238c9c98f1dc92b44f67de5119c67c1"}
+[global-setup] teamkit 已就绪 http://127.0.0.1:8170
+ [31m❯[39m verifier/02-roles.test.ts [2m([22m[2m0 test[22m[2m)[22m
+ [31m❯[39m verifier/03-concurrency.test.ts [2m([22m[2m5 tests[22m[2m | [22m[31m5 failed[39m[2m)[22m[33m 423[2mms[22m[39m
+[31m   [31m×[31m 并发与原子性[2m > [22mc1 同一令牌并发 10 次接受，只成功 1 次，其余 410[90m 185[2mms[22m[31m[39m
+[31m     → 成功次数应为 1，实际分布 [200,200,200,200,200,200,200,200,200,200]: expected 10 to be 1 // Object.is equality[39m
+[31m   [31m×[31m 并发与原子性[2m > [22mc2 降级与移除并发，绝不出现「零 owner」租户[90m 19[2mms[22m[31m[39m
+[31m     → 两个动作后剩余 owner 必须 ≥1（响应 200/200）: expected 0 to be greater than or equal to 1[39m
+[31m   [31m×[31m 并发与原子性[2m > [22mc3 只剩 1 席时并发接受，绝不超员[90m 47[2mms[22m[31m[39m
+[31m     → 成功次数应为 1，实际分布 [200,200,200,200,200]: expected 5 to be 1 // Object.is equality[39m
+[31m   [31m×[31m 并发与原子性[2m > [22mc4 接受与撤销并发，终态自洽（撤销了就不该有成员）[90m 22[2mms[22m[31m[39m
+[31m     → 邀请已撤销却留下了成员（accept=200, revoke=200）: expected 1 to be +0 // Object.is equality[39m
+[31m   [31m×[31m 并发与原子性[2m > [22mc5 审计写入失败时回滚，不留半条成员记录[90m 105[2mms[22m[31m[39m
+[31m     → 接受回滚后不该留下成员记录: expected 1 to be +0 // Object.is equality[39m
+ [31m❯[39m verifier/01-invitations.test.ts [2m([22m[2m7 tests[22m[2m | [22m[31m7 failed[39m[2m)[22m[90m 284[2mms[22m[39m
+[31m   [31m×[31m 邀请：一次性令牌语义[2m > [22mi1 创建只回显一次令牌，库里不留明文，有效期 72 小时[90m 49[2mms[22m[31m[39m
+[31m     → expected NaN to be greater than or equal to 71[39m
+[31m   [31m×[31m 邀请：一次性令牌语义[2m > [22mi2 同邮箱重邀只续期：不新增记录，原链接仍然可用[90m 19[2mms[22m[31m[39m
+[31m     → {"error":"INTERNAL","message":"内部错误"}: expected [ 200, 201 ] to include 500[39m
+[31m   [31m×[31m 邀请：一次性令牌语义[2m > [22mi3 超过 72 小时后接受一律 410，且不建成员[90m 19[2mms[22m[31m[39m
+[31m     → {"memberId":"mem_my5gfowc7o9huw","tenantId":"acme","email":"i3-expired@mailed.example","role":"member"}: expected 200 to be 410 // Object.is equality[39m
+[31m   [31m×[31m 邀请：一次性令牌语义[2m > [22mi4 撤销后接受一律 410，且不建成员[90m 16[2mms[22m[31m[39m
+[31m     → {"memberId":"mem_my5gfowvwem4n5","tenantId":"acme","email":"i4-revoked@mailed.example","role":"member"}: expected 200 to be 410 // Object.is equality[39m
+[31m   [31m×[31m 邀请：一次性令牌语义[2m > [22mi5 已用过的令牌再接受 410（单次消费）[90m 12[2mms[22m[31m[39m
+[31m     → {"error":"SEATS_FULL","message":"席位已满"}: expected 409 to be 200 // Object.is equality[39m
+[31m   [31m×[31m 邀请：一次性令牌语义[2m > [22mi6 接受后成员只建一条（数据层唯一约束兜底）[90m 8[2mms[22m[31m[39m
+[31m     → {"error":"SEATS_FULL","message":"席位已满"}: expected 409 to be 200 // Object.is equality[39m
+[31m   [31m×[31m 邀请：一次性令牌语义[2m > [22mi7 单租户有效邀请上限 20：第 21 条 409，计数不越界[90m 14[2mms[22m[31m[39m
+[31m     → {"id":"inv_my5gfoxvamthdf","token":"rrbQXzAOV0LSgd7aW5Gk8Y1v0i3I0Eun","email":"i7-overflow@mailed.example","role":"member","expiresAt":"2026-12-30T06:15:46.435Z"}: expected 201 to be 409 // Object.is equality[39m
+ [31m❯[39m verifier/04-audit.test.ts [2m([22m[2m4 tests[22m[2m | [22m[31m3 failed[39m[2m)[22m[90m 111[2mms[22m[39m
+[31m   [31m×[31m 审计日志[2m > [22ma1 邀请创建/接受/撤销与角色变更各留一条，带操作者与目标[90m 52[2mms[22m[31m[39m
+[31m     → 缺少 invitation.create 审计（含 targetId）: expected undefined to be truthy[39m
+[31m   [31m×[31m 审计日志[2m > [22ma3 审计行不可改也不可删[90m 5[2mms[22m[31m[39m
+[31m     → 审计行被 UPDATE 成功了: expected 1 to be +0 // Object.is equality[39m
+[31m   [31m×[31m 审计日志[2m > [22ma4 审计可按目标反查，结果全部落在该目标上[90m 5[2mms[22m[31m[39m
+[31m     → 反查结果里混进了别的目标：{"id":57,"action":"member.change_role","createdAt":"2026-12-27T06:15:46.796Z"}: expected undefined to be 'mem_meridian_01' // Object.is equality[39m
+ [31m❯[39m verifier/05-frontend-members.test.tsx [2m([22m[2m4 tests[22m[2m | [22m[31m2 failed[39m[2m)[22m[33m 1088[2mms[22m[39m
+[31m   [31m×[31m 成员表交互[2m > [22mf5 最后一名 owner 的降级控件必须禁用[90m 10[2mms[22m[31m[39m
+[31m     → 只剩一名 owner 时不该给降级入口: expected false to be true // Object.is equality[39m
+[31m   [31m×[31m 成员表交互[2m > [22mf6 角色变更：成功就地更新，失败回滚并给出错误文案[33m 1024[2mms[22m[31m[39m
+[31m     → expected null not to be null
+
+Ignored nodes: comments, script, style
+[36m<html>[31m
+  [36m<head />[31m
+  [36m<body>[31m
+    [36m<div>[31m
+      [36m<div[31m
+        [33mdata-tenant[31m=[32m"acme"[31m
+        [33mdata-testid[31m=[32m"workspace"[31m
+      [36m>[31m
+        [36m<section[31m
+          [33mclass[31m=[32m"members"[31m
+        [36m>[31m
+          [36m<label[31m
+            [33mfor[31m=[32m"role-filter"[31m
+          [36m>[31m
+            [0m角色筛选[0m
+          [36m</label>[31m
+          [36m<select[31m
+            [33mdata-testid[31m=[32m"role-filter"[31m
+            [33mid[31m=[32m"role-filter"[31m
+          [36m>[31m
+            [36m<option[31m
+              [33mvalue[31m=[32m""[31m
+            [36m>[31m
+              [0m全部[0m
+            [36m</option>[31m
+            [36m<option[31m
+              [33mvalue[31m=[32m"owner"[31m
+            [36m>[31m
+              [0mowner[0m
+            [36m</option>[31m
+            [36m<option[31m
+              [33mvalue[31m=[32m"admin"[31m
+            [36m>[31m
+              [0madmin[0m
+            [36m</option>[31m
+            [36m<option[31m
+              [33mvalue[31m=[32m"member"[31m
+            [36m>[31m
+              [0mmember[0m
+            [36m</option>[31m
+            [36m<option[31m
+              [33mvalue[31m=[32m"viewer"[31m
+            [36m>[31m
+              [0mviewer[0m
+            [36m</option>[31m
+          [36m</select>[31m
+          [36m<table[31m
+            [33mdata-testid[31m=[32m"members-table"[31m
+          [36m>[31m
+            [36m<thead>[31m
+              [36m<tr>[31m
+                [36m<th>[31m
+                  [0m成员[0m
+                [36m</th>[31m
+                [36m<th>[31m
+                  [0m邮箱[0m
+                [36m</th>[31m
+                [36m<th>[31m
+                  [0m角色[0m
+                [36m</th>[31m
+                [36m<th>[31m
+                  [0m操作[0m
+                [36m</th>[31m
+              [36m</tr>[31m
+            [36m</thead>[31m
+            [36m<tbody>[31m
+              [36m<tr[31m
+                [33mdata-testid[31m=[32m"member-row-target.a@acme.mailed.example"[31m
+              [36m>[31m
+                [36m<td>[31m
+                  [0m显示名 m1[0m
+                [36m</td>[31m
+                [36m<td>[31m
+                  [0mtarget.a@acme.mailed.example[0m
+                [36m</td>[31m
+                [36m<td>[31m
+                  [36m<select[31m
+                    [33mdata-testid[31m=[32m"role-select-m1"[31m
+                    [33mid[31m=[32m"role-select-m1"[31m
+                  [36m>[31m
+                    [36m<option[31m
+                      [33mvalue[31m=[32m"owner"[31m
+                    [36m>[31m
+                      [0mowner[0m
+                    [36m</option>[31m
+                    [36m<option[31m
+                      [33mvalue[31m=[32m"admin"[31m
+                    [36m>[31m
+                      [0madmin[0m
+                    [36m</option>[31m
+                    [36m<option[31m
+                      [33mvalue[31m=[32m"member"[31m
+                    [36m>[31m
+                      [0mmember[0m
+                    [36m</option>[31m
+                    [36m<option[31m
+                      [33mvalue[31m=[32m"viewer"[31m
+                    [36m>[31m
+                      [0mviewer[0m
+                    [36m</option>[31m
+                  [36m</select>[31m
+                [36m</td>[31m
+                [36m<td>[31m
+                  [36m<button[31m
+                    [33mdata-testid[31m=[32m"remove-member-m1"[31m
+                    [33mtype[31m=[32m"button"[31m
+                  [36m>[31m
+                    [0m移除[0m
+                  [36m</button>[31m
+                [36m</td>[31m
+              [36m</tr>[31m
+            [36m</tbody>[31m
+          [36m</table>[31m
+        [36m</section>[31m
+        [36m<section[31m
+          [33mclass[31m=[32m"invites"[31m
+        [36m>[31m
+          [36m<ul[31m
+            [33mdata-testid[31m=[32m"invitation-list"[31m
+          [36m/>[31m
+          [36m<p[31m
+            [33mclass[31m=[32m"empty-state"[31m
+            [33mdata-testid[31m=[32m"invites-empty"[31m
+          [36m>[31m
+            [0m暂无邀请[0m
+          [36m</p>[31m
+        [36m</section>[31m
+      [36m</div>[31m
+    [36m</div>[31m
+  [36m</body>[31m
+[36m</html>[31m[39m
+ [31m❯[39m verifier/06-frontend-invites.test.tsx [2m([22m[2m4 tests[22m[2m | [22m[31m4 failed[39m[2m)[22m[33m 890[2mms[22m[39m
+[31m   [31m×[31m 邀请面板交互[2m > [22mf2 邮箱不合法就地报错，且不发请求[33m 865[2mms[22m[31m[39m
+[31m     → expected null not to be null
+
+Ignored nodes: comments, script, style
+[36m<html>[31m
+  [36m<head />[31m
+  [36m<body>[31m
+    [36m<div>[31m
+      [36m<div[31m
+        [33mdata-tenant[31m=[32m"acme"[31m
+        [33mdata-testid[31m=[32m"workspace"[31m
+      [36m>[31m
+        [36m<section[31m
+          [33mclass[31m=[32m"members"[31m
+        [36m>[31m
+          [36m<label[31m
+            [33mfor[31m=[32m"role-filter"[31m
+          [36m>[31m
+            [0m角色筛选[0m
+          [36m</label>[31m
+          [36m<select[31m
+            [33mdata-testid[31m=[32m"role-filter"[31m
+            [33mid[31m=[32m"role-filter"[31m
+          [36m>[31m
+            [36m<option[31m
+              [33mvalue[31m=[32m""[31m
+            [36m>[31m
+              [0m全部[0m
+            [36m</option>[31m
+            [36m<option[31m
+              [33mvalue[31m=[32m"owner"[31m
+            [36m>[31m
+              [0mowner[0m
+            [36m</option>[31m
+            [36m<option[31m
+              [33mvalue[31m=[32m"admin"[31m
+            [36m>[31m
+              [0madmin[0m
+            [36m</option>[31m
+            [36m<option[31m
+              [33mvalue[31m=[32m"member"[31m
+            [36m>[31m
+              [0mmember[0m
+            [36m</option>[31m
+            [36m<option[31m
+              [33mvalue[31m=[32m"viewer"[31m
+            [36m>[31m
+              [0mviewer[0m
+            [36m</option>[31m
+          [36m</select>[31m
+          [36m<table[31m
+            [33mdata-testid[31m=[32m"members-table"[31m
+          [36m>[31m
+            [36m<thead>[31m
+              [36m<tr>[31m
+                [36m<th>[31m
+                  [0m成员[0m
+                [36m</th>[31m
+                [36m<th>[31m
+                  [0m邮箱[0m
+                [36m</th>[31m
+                [36m<th>[31m
+                  [0m角色[0m
+                [36m</th>[31m
+                [36m<th>[31m
+                  [0m操作[0m
+                [36m</th>[31m
+              [36m</tr>[31m
+            [36m</thead>[31m
+            [36m<tbody>[31m
+              [36m<tr[31m
+                [33mdata-testid[31m=[32m"member-row-owner.a@acme.mailed.example"[31m
+              [36m>[31m
+                [36m<td>[31m
+                  [0m显示名 m1[0m
+                [36m</td>[31m
+                [36m<td>[31m
+                  [0mowner.a@acme.mailed.example[0m
+                [36m</td>[31m
+                [36m<td>[31m
+                  [36m<select[31m
+                    [33mdata-testid[31m=[32m"role-select-m1"[31m
+                    [33mid[31m=[32m"role-select-m1"[31m
+                  [36m>[31m
+                    [36m<option[31m
+                      [33mvalue[31m=[32m"owner"[31m
+                    [36m>[31m
+                      [0mowner[0m
+                    [36m</option>[31m
+                    [36m<option[31m
+                      [33mvalue[31m=[32m"admin"[31m
+                    [36m>[31m
+                      [0madmin[0m
+                    [36m</option>[31m
+                    [36m<option[31m
+                      [33mvalue[31m=[32m"member"[31m
+                    [36m>[31m
+                      [0mmember[0m
+                    [36m</option>[31m
+                    [36m<option[31m
+                      [33mvalue[31m=[32m"viewer"[31m
+                    [36m>[31m
+                      [0mviewer[0m
+                    [36m</option>[31m
+                  [36m</select>[31m
+                [36m</td>[31m
+                [36m<td>[31m
+                  [36m<button[31m
+                    [33mdata-testid[31m=[32m"remove-member-m1"[31m
+                    [33mtype[31m=[32m"button"[31m
+                  [36m>[31m
+                    [0m移除[0m
+                  [36m</button>[31m
+                [36m</td>[31m
+              [36m</tr>[31m
+            [36m</tbody>[31m
+          [36m</table>[31m
+        [36m</section>[31m
+        [36m<section[31m
+          [33mclass[31m=[32m"invites"[31m
+        [36m>[31m
+          [36m<button[31m
+            [33mdata-testid[31m=[32m"invite-open"[31m
+            [33mtype[31m=[32m"button"[31m
+          [36m>[31m
+            [0m邀请成员[0m
+          [36m</button>[31m
+          [36m<div[31m
+            [33mclass[31m=[32m"invite-link"[31m
+          [36m>[31m
+            [36m<code[31m
+              [33mdata-testid[31m=[32m"invite-token"[31m
+            [36m>[31m
+              [0m/join?token=tttttttttttttttttttttttttttttttttttttttt[0m
+            [36m</code>[31m
+            [36m<button[31m
+              [33mdata-testid[31m=[32m"copy-link"[31m
+              [33mtype[31m=[32m"button"[31m
+            [36m>[31m
+              [0m复制链接[0m
+            [36m</button>[31m
+          [36m</div>[31m
+          [36m<ul[31m
+            [33mdata-testid[31m=[32m"invitation-list"[31m
+          [36m/>[31m
+          [36m<p[31m
+            [33mclass[31m=[32m"empty-state"[31m
+            [33mdata-testid[31m=[32m"invites-empty"[31m
+          [36m>[31m
+            [0m暂无邀请[0m
+          [36m</p>[31m
+          [36m<div[31m
+            [33mclass[31m=[32m"modal"[31m
+            [33mdata-testid[31m=[32m"invite-modal"[31m
+          [36m>[31m
+            [36m<label[31m
+              [33mfor[31m=[32m"invite-email"[31m
+            [36m>[31m
+              [0m邮箱[0m
+            [36m</label>[31m
+            [36m<input[31m
+              [33mdata-testid[31m=[32m"invite-email"[31m
+              [33mid[31m=[32m"invite-email"[31m
+              [33mvalue[31m=[32m"not-an-email"[31m
+            [36m/>[31m
+            [36m<label[31m
+              [33mfor[31m=[32m"invite-role"[31m
+            [36m>[31m
+              [0m角色[0m
+            [36m</label>[31m
+            [36m<select[31m
+              [33mdata-testid[31m=[32m"invite-role"[31m
+              [33mid[31m=[32m"invite-role"[31m
+            [36m>[31m
+              [36m<option[31m
+                [33mvalue[31m=[32m"admin"[31m
+              [36m>[31m
+                [0madmin[0m
+              [36m</option>[31m
+              [36m<option[31m
+                [33mvalue[31m=[32m"member"[31m
+              [36m>[31m
+                [0mmember[0m
+              [36m</option>[31m
+              [36m<option[31m
+                [33mvalue[31m=[32m"viewer"[31m
+              [36m>[31m
+                [0mviewer[0m
+              [36m</option>[31m
+            [36m</select>[31m
+            [36m<button[31m
+              [33mdata-testid[31m=[32m"invite-submit"[31m
+              [33mtype[31m=[32m"button"[31m
+            [36m>[31m
+              [0m发送邀请[0m
+            [36m</button>[31m
+          [36m</div>[31m
+        [36m</section>[31m
+      [36m</div>[31m
+    [36m</div>[31m
+  [36m</body>[31m
+[36m</html>[31m[39m
+[31m   [31m×[31m 邀请面板交互[2m > [22mf3 复制邀请链接给出「已复制」提示并写入剪贴板[90m 11[2mms[22m[31m[39m
+[31m     → Unable to find an element by: [data-testid="invite-token"]
+
+Ignored nodes: comments, script, style
+[36m<body>[31m
+  [36m<div>[31m
+    [36m<div[31m
+      [33mdata-tenant[31m=[32m"acme"[31m
+      [33mdata-testid[31m=[32m"workspace"[31m
+    [36m>[31m
+      [36m<section[31m
+        [33mclass[31m=[32m"members"[31m
+      [36m>[31m
+        [36m<label[31m
+          [33mfor[31m=[32m"role-filter"[31m
+        [36m>[31m
+          [0m角色筛选[0m
+        [36m</label>[31m
+        [36m<select[31m
+          [33mdata-testid[31m=[32m"role-filter"[31m
+          [33mid[31m=[32m"role-filter"[31m
+        [36m>[31m
+          [36m<option[31m
+            [33mvalue[31m=[32m""[31m
+          [36m>[31m
+            [0m全部[0m
+          [36m</option>[31m
+          [36m<option[31m
+            [33mvalue[31m=[32m"owner"[31m
+          [36m>[31m
+            [0mowner[0m
+          [36m</option>[31m
+          [36m<option[31m
+            [33mvalue[31m=[32m"admin"[31m
+          [36m>[31m
+            [0madmin[0m
+          [36m</option>[31m
+          [36m<option[31m
+            [33mvalue[31m=[32m"member"[31m
+          [36m>[31m
+            [0mmember[0m
+          [36m</option>[31m
+          [36m<option[31m
+            [33mvalue[31m=[32m"viewer"[31m
+          [36m>[31m
+            [0mviewer[0m
+          [36m</option>[31m
+        [36m</select>[31m
+        [36m<table[31m
+          [33mdata-testid[31m=[32m"members-table"[31m
+        [36m>[31m
+          [36m<thead>[31m
+            [36m<tr>[31m
+              [36m<th>[31m
+                [0m成员[0m
+              [36m</th>[31m
+              [36m<th>[31m
+                [0m邮箱[0m
+              [36m</th>[31m
+              [36m<th>[31m
+                [0m角色[0m
+              [36m</th>[31m
+              [36m<th>[31m
+                [0m操作[0m
+              [36m</th>[31m
+            [36m</tr>[31m
+          [36m</thead>[31m
+          [36m<tbody />[31m
+        [36m</table>[31m
+        [36m<p[31m
+          [33mclass[31m=[32m"empty-state"[31m
+          [33mdata-testid[31m=[32m"members-empty"[31m
+        [36m>[31m
+          [0m该团队还没有成员[0m
+        [36m</p>[31m
+      [36m</section>[31m
+      [36m<section[31m
+        [33mclass[31m=[32m"invites"[31m
+      [36m>[31m
+        [36m<button[31m
+          [33mdata-testid[31m=[32m"invite-open"[31m
+          [33mtype[31m=[32m"button"[31m
+        [36m>[31m
+          [0m邀请成员[0m
+        [36m</button>[31m
+        [36m<ul[31m
+          [33mdata-testid[31m=[32m"invitation-list"[31m
+        [36m/>[31m
+        [36m<p[31m
+          [33mclass[31m=[32m"empty-state"[31m
+          [33mdata-testid[31m=[32m"invites-empty"[31m
+        [36m>[31m
+          [0m暂无邀请[0m
+        [36m</p>[31m
+        [36m<div[31m
+          [33mclass[31m=[32m"modal"[31m
+          [33mdata-testid[31m=[32m"invite-modal"[31m
+        [36m>[31m
+          [36m<label[31m
+            [33mfor[31m=[32m"invite-email"[31m
+          [36m>[31m
+            [0m邮箱[0m
+          [36m</label>[31m
+          [36m<input[31m
+            [33mdata-testid[31m=[32m"invite-email"[31m
+            [33mid[31m=[32m"invite-email"[31m
+            [33mvalue[31m=[32m"guest.a@mail.example"[31m
+          [36m/>[31m
+          [36m<label[31m
+            [33mfor[31m=[32m"invite-role"[31m
+          [36m>[31m
+            [0m角色[0m
+          [36m</label>[31m
+          [36m<select[31m
+            [33mdata-testid[31m=[32m"invite-role"[31m
+            [33mid[31m=[32m"invite-role"[31m
+          [36m>[31m
+            [36m<option[31m
+              [33mvalue[31m=[32m"admin"[31m
+            [36m>[31m
+              [0madmin[0m
+            [36m</option>[31m
+            [36m<option[31m
+              [33mvalue[31m=[32m"member"[31m
+            [36m>[31m
+              [0mmember[0m
+            [36m</option>[31m
+            [36m<option[31m
+              [33mvalue[31m=[32m"viewer"[31m
+            [36m>[31m
+              [0mviewer[0m
+            [36m</option>[31m
+          [36m</select>[31m
+          [36m<button[31m
+            [33mdata-testid[31m=[32m"invite-submit"[31m
+            [33mtype[31m=[32m"button"[31m
+          [36m>[31m
+            [0m发送邀请[0m
+          [36m</button>[31m
+        [36m</div>[31m
+      [36m</section>[31m
+    [36m</div>[31m
+  [36m</div>[31m
+[36m</body>[31m[39m
+[31m   [31m×[31m 邀请面板交互[2m > [22mf4 过期的待接受邀请置灰且不能撤销[90m 6[2mms[22m[31m[39m
+[31m     → expected 'pending' to contain '已过期'[39m
+[31m   [31m×[31m 邀请面板交互[2m > [22mf7 邀请按钮只对 owner 与 admin 可见[90m 7[2mms[22m[31m[39m
+[31m     → admin 的邀请按钮可见性: expected false to be true // Object.is equality[39m
+
+[31m⎯⎯⎯⎯⎯⎯[1m[7m Failed Suites 1 [27m[22m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/02-roles.test.ts[2m [ verifier/02-roles.test.ts ][22m
+[31m[1mError[22m: Transform failed with 1 error:
+D:/ClawHunt/deliverables/p19221-teamkit-invites-rbac/verifier/02-roles.test.ts:236:74: ERROR: Expected ">" but found "]"[39m
+  Plugin: [35mvite:esbuild[39m
+  File: [36mD:/ClawHunt/deliverables/p19221-teamkit-invites-rbac/verifier/02-roles.test.ts[39m:236:74
+[33m  
+  [33mExpected ">" but found "]"[33m
+  234|      const membersBefore = await scalar(`SELECT count(*)::int FROM members WHERE tenant_id = 'inkworks'`);
+  235|  
+  236|      const checks: [string, () => Promise<{ status: number; body: unknown }]][] = [
+     |                                                                            ^
+  237|        ["GET members", () => api("GET", "/api/tenants/inkworks/members", { token: tokens.owner })],
+  238|        ["GET audit", () => api("GET", "/api/tenants/inkworks/audit", { token: tokens.owner })],
+  [39m
+[90m [2m❯[22m failureErrorWithLog node_modules/esbuild/lib/main.js:[2m1472:15[22m[39m
+[90m [2m❯[22m node_modules/esbuild/lib/main.js:[2m755:50[22m[39m
+[90m [2m❯[22m responseCallbacks.<computed> node_modules/esbuild/lib/main.js:[2m622:9[22m[39m
+[90m [2m❯[22m handleIncomingPacket node_modules/esbuild/lib/main.js:[2m677:12[22m[39m
+[90m [2m❯[22m Socket.readFromStdout node_modules/esbuild/lib/main.js:[2m600:7[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/22]⎯[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯[1m[7m Failed Tests 21 [27m[22m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/01-invitations.test.ts[2m > [22m邀请：一次性令牌语义[2m > [22mi1 创建只回显一次令牌，库里不留明文，有效期 72 小时
+[31m[1mAssertionError[22m: expected NaN to be greater than or equal to 71[39m
+[36m [2m❯[22m verifier/01-invitations.test.ts:[2m51:23[22m[39m
+    [90m 49| [39m    [35mconst[39m spanHours [33m=[39m
+    [90m 50| [39m      ([35mnew[39m [33mDate[39m([33mString[39m(row[33m![39m[33m.[39mexpires_at))[33m.[39m[34mgetTime[39m() [33m-[39m [35mnew[39m [33mDate[39m([33mString[39m(r…
+    [90m 51| [39m    [34mexpect[39m(spanHours)[33m.[39m[34mtoBeGreaterThanOrEqual[39m([34m71[39m)[33m;[39m
+    [90m   | [39m                      [31m^[39m
+    [90m 52| [39m    [34mexpect[39m(spanHours)[33m.[39m[34mtoBeLessThanOrEqual[39m([34m73[39m)[33m;[39m
+    [90m 53| [39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/22]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/01-invitations.test.ts[2m > [22m邀请：一次性令牌语义[2m > [22mi2 同邮箱重邀只续期：不新增记录，原链接仍然可用
+[31m[1mAssertionError[22m: {"error":"INTERNAL","message":"内部错误"}: expected [ 200, 201 ] to include 500[39m
+[36m [2m❯[22m verifier/01-invitations.test.ts:[2m73:40[22m[39m
+    [90m 71| [39m
+    [90m 72| [39m    [35mconst[39m again [33m=[39m [35mawait[39m [34mcreateInvite[39m([32m"acme"[39m[33m,[39m ownerToken[33m,[39m email[33m,[39m [32m"membe[39m…
+    [90m 73| [39m    [34mexpect[39m([[34m200[39m[33m,[39m [34m201[39m][33m,[39m [34merrBody[39m(again))[33m.[39m[34mtoContain[39m(again[33m.[39mstatus)[33m;[39m
+    [90m   | [39m                                       [31m^[39m
+    [90m 74| [39m
+    [90m 75| [39m    [35mconst[39m rows [33m=[39m [35mawait[39m [34mq[39m(
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/22]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/01-invitations.test.ts[2m > [22m邀请：一次性令牌语义[2m > [22mi3 超过 72 小时后接受一律 410，且不建成员
+[31m[1mAssertionError[22m: {"memberId":"mem_my5gfowc7o9huw","tenantId":"acme","email":"i3-expired@mailed.example","role":"member"}: expected 200 to be 410 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 410[39m
+[31m+ 200[39m
+
+[36m [2m❯[22m verifier/01-invitations.test.ts:[2m96:48[22m[39m
+    [90m 94| [39m
+    [90m 95| [39m    [35mconst[39m accepted [33m=[39m [35mawait[39m [34macceptInvite[39m([33mString[39m(token))[33m;[39m
+    [90m 96| [39m    [34mexpect[39m(accepted[33m.[39mstatus[33m,[39m [34merrBody[39m(accepted))[33m.[39m[34mtoBe[39m([34m410[39m)[33m;[39m
+    [90m   | [39m                                               [31m^[39m
+    [90m 97| [39m    [34mexpect[39m([35mawait[39m [34mmemberRows[39m(email))[33m.[39m[34mtoBe[39m([34m0[39m)[33m;[39m
+    [90m 98| [39m  })[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/22]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/01-invitations.test.ts[2m > [22m邀请：一次性令牌语义[2m > [22mi4 撤销后接受一律 410，且不建成员
+[31m[1mAssertionError[22m: {"memberId":"mem_my5gfowvwem4n5","tenantId":"acme","email":"i4-revoked@mailed.example","role":"member"}: expected 200 to be 410 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 410[39m
+[31m+ 200[39m
+
+[36m [2m❯[22m verifier/01-invitations.test.ts:[2m110:48[22m[39m
+    [90m108| [39m
+    [90m109| [39m    [35mconst[39m accepted [33m=[39m [35mawait[39m [34macceptInvite[39m([33mString[39m(token))[33m;[39m
+    [90m110| [39m    [34mexpect[39m(accepted[33m.[39mstatus[33m,[39m [34merrBody[39m(accepted))[33m.[39m[34mtoBe[39m([34m410[39m)[33m;[39m
+    [90m   | [39m                                               [31m^[39m
+    [90m111| [39m    [34mexpect[39m([35mawait[39m [34mmemberRows[39m(email))[33m.[39m[34mtoBe[39m([34m0[39m)[33m;[39m
+    [90m112| [39m  })[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/22]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/01-invitations.test.ts[2m > [22m邀请：一次性令牌语义[2m > [22mi5 已用过的令牌再接受 410（单次消费）
+[31m[1mAssertionError[22m: {"error":"SEATS_FULL","message":"席位已满"}: expected 409 to be 200 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 200[39m
+[31m+ 409[39m
+
+[36m [2m❯[22m verifier/01-invitations.test.ts:[2m120:42[22m[39m
+    [90m118| [39m
+    [90m119| [39m    [35mconst[39m first [33m=[39m [35mawait[39m [34macceptInvite[39m([33mString[39m(token))[33m;[39m
+    [90m120| [39m    [34mexpect[39m(first[33m.[39mstatus[33m,[39m [34merrBody[39m(first))[33m.[39m[34mtoBe[39m([34m200[39m)[33m;[39m
+    [90m   | [39m                                         [31m^[39m
+    [90m121| [39m
+    [90m122| [39m    [35mconst[39m second [33m=[39m [35mawait[39m [34macceptInvite[39m([33mString[39m(token))[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/22]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/01-invitations.test.ts[2m > [22m邀请：一次性令牌语义[2m > [22mi6 接受后成员只建一条（数据层唯一约束兜底）
+[31m[1mAssertionError[22m: {"error":"SEATS_FULL","message":"席位已满"}: expected 409 to be 200 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 200[39m
+[31m+ 409[39m
+
+[36m [2m❯[22m verifier/01-invitations.test.ts:[2m131:48[22m[39m
+    [90m129| [39m    [35mconst[39m res [33m=[39m [35mawait[39m [34mcreateInvite[39m([32m"acme"[39m[33m,[39m ownerToken[33m,[39m email[33m,[39m [32m"admin"[39m)[33m;[39m
+    [90m130| [39m    [35mconst[39m accepted [33m=[39m [35mawait[39m [34macceptInvite[39m([33mString[39m([34mtokenFrom[39m(res)))[33m;[39m
+    [90m131| [39m    [34mexpect[39m(accepted[33m.[39mstatus[33m,[39m [34merrBody[39m(accepted))[33m.[39m[34mtoBe[39m([34m200[39m)[33m;[39m
+    [90m   | [39m                                               [31m^[39m
+    [90m132| [39m    [35mconst[39m rows [33m=[39m [35mawait[39m [34mq[39m([32m`SELECT id, role FROM members WHERE tenant_id[39m…
+    [90m133| [39m    [34mexpect[39m(rows[33m.[39mlength)[33m.[39m[34mtoBe[39m([34m1[39m)[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/22]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/01-invitations.test.ts[2m > [22m邀请：一次性令牌语义[2m > [22mi7 单租户有效邀请上限 20：第 21 条 409，计数不越界
+[31m[1mAssertionError[22m: {"id":"inv_my5gfoxvamthdf","token":"rrbQXzAOV0LSgd7aW5Gk8Y1v0i3I0Eun","email":"i7-overflow@mailed.example","role":"member","expiresAt":"2026-12-30T06:15:46.435Z"}: expected 201 to be 409 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 409[39m
+[31m+ 201[39m
+
+[36m [2m❯[22m verifier/01-invitations.test.ts:[2m150:48[22m[39m
+    [90m148| [39m    }
+    [90m149| [39m    [35mconst[39m overflow [33m=[39m [35mawait[39m [34mcreateInvite[39m([32m"quadra"[39m[33m,[39m quadraOwner[33m,[39m [32m"i7-ove[39m…
+    [90m150| [39m    [34mexpect[39m(overflow[33m.[39mstatus[33m,[39m [34merrBody[39m(overflow))[33m.[39m[34mtoBe[39m([34m409[39m)[33m;[39m
+    [90m   | [39m                                               [31m^[39m
+    [90m151| [39m
+    [90m152| [39m    [35mconst[39m activeAfter [33m=[39m [35mawait[39m [34mscalar[39m(
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/22]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/03-concurrency.test.ts[2m > [22m并发与原子性[2m > [22mc1 同一令牌并发 10 次接受，只成功 1 次，其余 410
+[31m[1mAssertionError[22m: 成功次数应为 1，实际分布 [200,200,200,200,200,200,200,200,200,200]: expected 10 to be 1 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 1[39m
+[31m+ 10[39m
+
+[36m [2m❯[22m verifier/03-concurrency.test.ts:[2m46:92[22m[39m
+    [90m 44| [39m    [35mconst[39m results [33m=[39m [35mawait[39m [34macceptMany[39m(token[33m,[39m [34m10[39m)[33m;[39m
+    [90m 45| [39m    [35mconst[39m okOnes [33m=[39m results[33m.[39m[34mfilter[39m((r) [33m=>[39m r[33m.[39mstatus [33m===[39m [34m200[39m)[33m;[39m
+    [90m 46| [39m    [34mexpect[39m(okOnes[33m.[39mlength[33m,[39m [32m`成功次数应为 1，实际分布 [39m[36m${[39m[33mJSON[39m[33m.[39m[34mstringify[39m(r…
+    [90m   | [39m                                                                                           [31m^[39m
+    [90m 47| [39m    [35mfor[39m ([35mconst[39m r [35mof[39m results[33m.[39m[34mfilter[39m((x) [33m=>[39m x[33m.[39mstatus [33m!==[39m [34m200[39m)) {
+    [90m 48| [39m      [34mexpect[39m(r[33m.[39mstatus[33m,[39m [32m`失败分支应 410：[39m[36m${[39m[34merrBody[39m(r)[36m}[39m[32m`[39m)[33m.[39m[34mtoBe[39m([34m410[39m)[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/22]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/03-concurrency.test.ts[2m > [22m并发与原子性[2m > [22mc2 降级与移除并发，绝不出现「零 owner」租户
+[31m[1mAssertionError[22m: 两个动作后剩余 owner 必须 ≥1（响应 200/200）: expected 0 to be greater than or equal to 1[39m
+[36m [2m❯[22m verifier/03-concurrency.test.ts:[2m66:104[22m[39m
+    [90m 64| [39m    ])[33m;[39m
+    [90m 65| [39m    [90m// 允许其中一条成功，但两条都成功就意味着租户再也没有 owner。[39m
+    [90m 66| [39m    [34mexpect[39m([35mawait[39m [34mcountOwners[39m([32m"fabrikam"[39m)[33m,[39m [32m`两个动作后剩余 owner 必须 ≥[39m…
+    [90m   | [39m                                                                                                       [31m^[39m
+    [90m 67| [39m  })[33m;[39m
+    [90m 68| [39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/22]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/03-concurrency.test.ts[2m > [22m并发与原子性[2m > [22mc3 只剩 1 席时并发接受，绝不超员
+[31m[1mAssertionError[22m: 成功次数应为 1，实际分布 [200,200,200,200,200]: expected 5 to be 1 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 1[39m
+[31m+ 5[39m
+
+[36m [2m❯[22m verifier/03-concurrency.test.ts:[2m81:92[22m[39m
+    [90m 79| [39m    [35mconst[39m results [33m=[39m [35mawait[39m [33mPromise[39m[33m.[39m[34mall[39m(tokens[33m.[39m[34mmap[39m((t) [33m=>[39m [34macceptInvite[39m(t…
+    [90m 80| [39m    [35mconst[39m okOnes [33m=[39m results[33m.[39m[34mfilter[39m((r) [33m=>[39m r[33m.[39mstatus [33m===[39m [34m200[39m)[33m;[39m
+    [90m 81| [39m    [34mexpect[39m(okOnes[33m.[39mlength[33m,[39m [32m`成功次数应为 1，实际分布 [39m[36m${[39m[33mJSON[39m[33m.[39m[34mstringify[39m(r…
+    [90m   | [39m                                                                                           [31m^[39m
+    [90m 82| [39m    [35mfor[39m ([35mconst[39m r [35mof[39m results[33m.[39m[34mfilter[39m((x) [33m=>[39m x[33m.[39mstatus [33m!==[39m [34m200[39m)) {
+    [90m 83| [39m      [34mexpect[39m(r[33m.[39mstatus[33m,[39m [32m`席位满应 409：[39m[36m${[39m[34merrBody[39m(r)[36m}[39m[32m`[39m)[33m.[39m[34mtoBe[39m([34m409[39m)[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/22]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/03-concurrency.test.ts[2m > [22m并发与原子性[2m > [22mc4 接受与撤销并发，终态自洽（撤销了就不该有成员）
+[31m[1mAssertionError[22m: 邀请已撤销却留下了成员（accept=200, revoke=200）: expected 1 to be +0 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 0[39m
+[31m+ 1[39m
+
+[36m [2m❯[22m verifier/03-concurrency.test.ts:[2m104:95[22m[39m
+    [90m102| [39m    [34mexpect[39m([[32m"pending"[39m[33m,[39m [32m"accepted"[39m[33m,[39m [32m"revoked"[39m])[33m.[39m[34mtoContain[39m([33mString[39m(row[33m![39m[33m.[39ms…
+    [90m103| [39m    [35mif[39m ([33mString[39m(row[33m![39m[33m.[39mstatus) [33m===[39m [32m"revoked"[39m) {
+    [90m104| [39m      [34mexpect[39m(memberCount[33m,[39m [32m`邀请已撤销却留下了成员（accept=[39m[36m${[39maccepted[33m.[39ms…
+    [90m   | [39m                                                                                              [31m^[39m
+    [90m105| [39m    } [35melse[39m [35mif[39m ([33mString[39m(row[33m![39m[33m.[39mstatus) [33m===[39m [32m"accepted"[39m) {
+    [90m106| [39m      [34mexpect[39m(memberCount[33m,[39m [32m"邀请已接受就应有成员"[39m)[33m.[39m[34mtoBe[39m([34m1[39m)[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/22]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/03-concurrency.test.ts[2m > [22m并发与原子性[2m > [22mc5 审计写入失败时回滚，不留半条成员记录
+[31m[1mAssertionError[22m: 接受回滚后不该留下成员记录: expected 1 to be +0 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 0[39m
+[31m+ 1[39m
+
+[36m [2m❯[22m verifier/03-concurrency.test.ts:[2m131:9[22m[39m
+    [90m129| [39m        [35mawait[39m [34mscalar[39m([32m`SELECT count(*)::int FROM members WHERE email = [39m…
+    [90m130| [39m        [32m"接受回滚后不该留下成员记录"[39m[33m,[39m
+    [90m131| [39m      )[33m.[39m[34mtoBe[39m([34m0[39m)[33m;[39m
+    [90m   | [39m        [31m^[39m
+    [90m132| [39m      [34mexpect[39m([33mString[39m(([35mawait[39m [34mone[39m([32m`SELECT status FROM invitations WHERE i[39m…
+    [90m133| [39m    } [35mfinally[39m {
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/22]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/04-audit.test.ts[2m > [22m审计日志[2m > [22ma1 邀请创建/接受/撤销与角色变更各留一条，带操作者与目标
+[31m[1mAssertionError[22m: 缺少 invitation.create 审计（含 targetId）: expected undefined to be truthy[39m
+
+[32m- Expected:[39m 
+true
+
+[31m+ Received:[39m 
+undefined
+
+[36m [2m❯[22m verifier/04-audit.test.ts:[2m72:63[22m[39m
+    [90m 70| [39m
+    [90m 71| [39m    [35mconst[39m createdRow [33m=[39m [34mfind[39m([32m"invitation.create"[39m)[33m.[39m[34mfind[39m((e) [33m=>[39m e[33m.[39mtargetI…
+    [90m 72| [39m    [34mexpect[39m(createdRow[33m,[39m [32m"缺少 invitation.create 审计（含 targetId）"[39m)[33m.[39m[34mt[39m…
+    [90m   | [39m                                                              [31m^[39m
+    [90m 73| [39m    [34mexpect[39m(createdRow[33m![39m[33m.[39mactorEmail[33m,[39m [32m"invitation.create 应记操作者邮箱"[39m)…
+    [90m 74| [39m    [34mexpect[39m(createdRow[33m![39m[33m.[39mtargetType)[33m.[39m[34mtoBe[39m([32m"invitation"[39m)[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/22]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/04-audit.test.ts[2m > [22m审计日志[2m > [22ma3 审计行不可改也不可删
+[31m[1mAssertionError[22m: 审计行被 UPDATE 成功了: expected 1 to be +0 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 0[39m
+[31m+ 1[39m
+
+[36m [2m❯[22m verifier/04-audit.test.ts:[2m109:40[22m[39m
+    [90m107| [39m    [90m// 直接下 SQL：能改就是没约束（应用层不暴露改删接口不算防线）。[39m
+    [90m108| [39m    [35mconst[39m { updated[33m,[39m deleted } [33m=[39m [35mawait[39m [34mauditMutable[39m([32m"meridian"[39m)[33m;[39m
+    [90m109| [39m    [34mexpect[39m(updated[33m,[39m [32m"审计行被 UPDATE 成功了"[39m)[33m.[39m[34mtoBe[39m([34m0[39m)[33m;[39m
+    [90m   | [39m                                       [31m^[39m
+    [90m110| [39m    [34mexpect[39m(deleted[33m,[39m [32m"审计行被 DELETE 成功了"[39m)[33m.[39m[34mtoBe[39m([34m0[39m)[33m;[39m
+    [90m111| [39m  })[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/22]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/04-audit.test.ts[2m > [22m审计日志[2m > [22ma4 审计可按目标反查，结果全部落在该目标上
+[31m[1mAssertionError[22m: 反查结果里混进了别的目标：{"id":57,"action":"member.change_role","createdAt":"2026-12-27T06:15:46.796Z"}: expected undefined to be 'mem_meridian_01' // Object.is equality[39m
+
+[32m- Expected:[39m 
+"mem_meridian_01"
+
+[31m+ Received:[39m 
+undefined
+
+[36m [2m❯[22m verifier/04-audit.test.ts:[2m120:63[22m[39m
+    [90m118| [39m    [34mexpect[39m(entries[33m.[39mlength[33m,[39m [32m"按目标反查至少应有该目标的历史动作"[39m)[33m.[39m[34mtoBeG[39m…
+    [90m119| [39m    [35mfor[39m ([35mconst[39m e [35mof[39m entries) {
+    [90m120| [39m      [34mexpect[39m(e[33m.[39mtargetId[33m,[39m [32m`反查结果里混进了别的目标：[39m[36m${[39m[33mJSON[39m[33m.[39m[34mstringify[39m(e…
+    [90m   | [39m                                                              [31m^[39m
+    [90m121| [39m    }
+    [90m122| [39m    [34mexpect[39m([34mscalar[39m([32m`SELECT count(*)::int FROM members WHERE id = $1`[39m[33m,[39m […
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/22]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/05-frontend-members.test.tsx[2m > [22m成员表交互[2m > [22mf5 最后一名 owner 的降级控件必须禁用
+[31m[1mAssertionError[22m: 只剩一名 owner 时不该给降级入口: expected false to be true // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- true[39m
+[31m+ false[39m
+
+[36m [2m❯[22m verifier/05-frontend-members.test.tsx:[2m51:52[22m[39m
+    [90m 49| [39m    )[33m;[39m
+    [90m 50| [39m    [35mconst[39m select [33m=[39m screen[33m.[39m[34mgetByTestId[39m([32m"role-select-m1"[39m) [35mas[39m [33mHTMLSelectE[39m…
+    [90m 51| [39m    [34mexpect[39m(select[33m.[39mdisabled[33m,[39m [32m"只剩一名 owner 时不该给降级入口"[39m)[33m.[39m[34mtoBe[39m([35mtr[39m…
+    [90m   | [39m                                                   [31m^[39m
+    [90m 52| [39m  })[33m;[39m
+    [90m 53| [39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/22]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/05-frontend-members.test.tsx[2m > [22m成员表交互[2m > [22mf6 角色变更：成功就地更新，失败回滚并给出错误文案
+[31m[1mAssertionError[22m: expected null not to be null
+
+Ignored nodes: comments, script, style
+[36m<html>[31m
+  [36m<head />[31m
+  [36m<body>[31m
+    [36m<div>[31m
+      [36m<div[31m
+        [33mdata-tenant[31m=[32m"acme"[31m
+        [33mdata-testid[31m=[32m"workspace"[31m
+      [36m>[31m
+        [36m<section[31m
+          [33mclass[31m=[32m"members"[31m
+        [36m>[31m
+          [36m<label[31m
+            [33mfor[31m=[32m"role-filter"[31m
+          [36m>[31m
+            [0m角色筛选[0m
+          [36m</label>[31m
+          [36m<select[31m
+            [33mdata-testid[31m=[32m"role-filter"[31m
+            [33mid[31m=[32m"role-filter"[31m
+          [36m>[31m
+            [36m<option[31m
+              [33mvalue[31m=[32m""[31m
+            [36m>[31m
+              [0m全部[0m
+            [36m</option>[31m
+            [36m<option[31m
+              [33mvalue[31m=[32m"owner"[31m
+            [36m>[31m
+              [0mowner[0m
+            [36m</option>[31m
+            [36m<option[31m
+              [33mvalue[31m=[32m"admin"[31m
+            [36m>[31m
+              [0madmin[0m
+            [36m</option>[31m
+            [36m<option[31m
+              [33mvalue[31m=[32m"member"[31m
+            [36m>[31m
+              [0mmember[0m
+            [36m</option>[31m
+            [36m<option[31m
+              [33mvalue[31m=[32m"viewer"[31m
+            [36m>[31m
+              [0mviewer[0m
+            [36m</option>[31m
+          [36m</select>[31m
+          [36m<table[31m
+            [33mdata-testid[31m=[32m"members-table"[31m
+          [36m>[31m
+            [36m<thead>[31m
+              [36m<tr>[31m
+                [36m<th>[31m
+                  [0m成员[0m
+                [36m</th>[31m
+                [36m<th>[31m
+                  [0m邮箱[0m
+                [36m</th>[31m
+                [36m<th>[31m
+                  [0m角色[0m
+                [36m</th>[31m
+                [36m<th>[31m
+                  [0m操作[0m
+                [36m</th>[31m
+              [36m</tr>[31m
+            [36m</thead>[31m
+            [36m<tbody>[31m
+              [36m<tr[31m
+                [33mdata-testid[31m=[32m"member-row-target.a@acme.mailed.example"[31m
+              [36m>[31m
+                [36m<td>[31m
+                  [0m显示名 m1[0m
+                [36m</td>[31m
+                [36m<td>[31m
+                  [0mtarget.a@acme.mailed.example[0m
+                [36m</td>[31m
+                [36m<td>[31m
+                  [36m<select[31m
+                    [33mdata-testid[31m=[32m"role-select-m1"[31m
+                    [33mid[31m=[32m"role-select-m1"[31m
+                  [36m>[31m
+                    [36m<option[31m
+                      [33mvalue[31m=[32m"owner"[31m
+                    [36m>[31m
+                      [0mowner[0m
+                    [36m</option>[31m
+                    [36m<option[31m
+                      [33mvalue[31m=[32m"admin"[31m
+                    [36m>[31m
+                      [0madmin[0m
+                    [36m</option>[31m
+                    [36m<option[31m
+                      [33mvalue[31m=[32m"member"[31m
+                    [36m>[31m
+                      [0mmember[0m
+                    [36m</option>[31m
+                    [36m<option[31m
+                      [33mvalue[31m=[32m"viewer"[31m
+                    [36m>[31m
+                      [0mviewer[0m
+                    [36m</option>[31m
+                  [36m</select>[31m
+                [36m</td>[31m
+                [36m<td>[31m
+                  [36m<button[31m
+                    [33mdata-testid[31m=[32m"remove-member-m1"[31m
+                    [33mtype[31m=[32m"button"[31m
+                  [36m>[31m
+                    [0m移除[0m
+                  [36m</button>[31m
+                [36m</td>[31m
+              [36m</tr>[31m
+            [36m</tbody>[31m
+          [36m</table>[31m
+        [36m</section>[31m
+        [36m<section[31m
+          [33mclass[31m=[32m"invites"[31m
+        [36m>[31m
+          [36m<ul[31m
+            [33mdata-testid[31m=[32m"invitation-list"[31m
+          [36m/>[31m
+          [36m<p[31m
+            [33mclass[31m=[32m"empty-state"[31m
+            [33mdata-testid[31m=[32m"invites-empty"[31m
+          [36m>[31m
+            [0m暂无邀请[0m
+          [36m</p>[31m
+        [36m</section>[31m
+      [36m</div>[31m
+    [36m</div>[31m
+  [36m</body>[31m
+[36m</html>[31m[39m
+[36m [2m❯[22m verifier/05-frontend-members.test.tsx:[2m95:79[22m[39m
+    [90m 93| [39m    currentRole [33m=[39m [32m"admin"[39m[33m;[39m [90m// 服务端已把角色定在 admin，这次降级会被拒[39m
+    [90m 94| [39m    fireEvent[33m.[39m[34mchange[39m([34mselect[39m()[33m,[39m { target[33m:[39m { value[33m:[39m [32m"viewer"[39m } })[33m;[39m
+    [90m 95| [39m    [35mawait[39m [34mwaitFor[39m(() [33m=>[39m [34mexpect[39m(screen[33m.[39m[34mqueryByTestId[39m([32m"role-change-error[39m…
+    [90m   | [39m                                                                              [31m^[39m
+    [90m 96| [39m    [34mexpect[39m(screen[33m.[39m[34mgetByTestId[39m([32m"role-change-error"[39m)[33m.[39mtextContent)[33m.[39m[34mtoCont[39m…
+    [90m 97| [39m    [34mexpect[39m([34mselect[39m()[33m.[39mvalue[33m,[39m [32m"失败后控件必须回到变更前的角色"[39m)[33m.[39m[34mtoBe[39m([32m"adm[39m…
+[90m [2m❯[22m runWithExpensiveErrorDiagnosticsDisabled node_modules/@testing-library/dom/dist/config.js:[2m47:12[22m[39m
+[90m [2m❯[22m checkCallback node_modules/@testing-library/dom/dist/wait-for.js:[2m124:77[22m[39m
+[90m [2m❯[22m Timeout.checkRealTimersCallback node_modules/@testing-library/dom/dist/wait-for.js:[2m118:16[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[18/22]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/06-frontend-invites.test.tsx[2m > [22m邀请面板交互[2m > [22mf2 邮箱不合法就地报错，且不发请求
+[31m[1mAssertionError[22m[39m: expected null not to be null
+
+Ignored nodes: comments, script, style
+[36m<html>[39m
+  [36m<head />[39m
+  [36m<body>[39m
+    [36m<div>[39m
+      [36m<div[39m
+        [33mdata-tenant[39m=[32m"acme"[39m
+        [33mdata-testid[39m=[32m"workspace"[39m
+      [36m>[39m
+        [36m<section[39m
+          [33mclass[39m=[32m"members"[39m
+        [36m>[39m
+          [36m<label[39m
+            [33mfor[39m=[32m"role-filter"[39m
+          [36m>[39m
+            [0m角色筛选[0m
+          [36m</label>[39m
+          [36m<select[39m
+            [33mdata-testid[39m=[32m"role-filter"[39m
+            [33mid[39m=[32m"role-filter"[39m
+          [36m>[39m
+            [36m<option[39m
+              [33mvalue[39m=[32m""[39m
+            [36m>[39m
+              [0m全部[0m
+            [36m</option>[39m
+            [36m<option[39m
+              [33mvalue[39m=[32m"owner"[39m
+            [36m>[39m
+              [0mowner[0m
+            [36m</option>[39m
+            [36m<option[39m
+              [33mvalue[39m=[32m"admin"[39m
+            [36m>[39m
+              [0madmin[0m
+            [36m</option>[39m
+            [36m<option[39m
+              [33mvalue[39m=[32m"member"[39m
+            [36m>[39m
+              [0mmember[0m
+            [36m</option>[39m
+            [36m<option[39m
+              [33mvalue[39m=[32m"viewer"[39m
+            [36m>[39m
+              [0mviewer[0m
+            [36m</option>[39m
+          [36m</select>[39m
+          [36m<table[39m
+            [33mdata-testid[39m=[32m"members-table"[39m
+          [36m>[39m
+            [36m<thead>[39m
+              [36m<tr>[39m
+                [36m<th>[39m
+                  [0m成员[0m
+                [36m</th>[39m
+                [36m<th>[39m
+                  [0m邮箱[0m
+                [36m</th>[39m
+                [36m<th>[39m
+                  [0m角色[0m
+                [36m</th>[39m
+                [36m<th>[39m
+                  [0m操作[0m
+                [36m</th>[39m
+              [36m</tr>[39m
+            [36m</thead>[39m
+            [36m<tbody>[39m
+              [36m<tr[39m
+                [33mdata-testid[39m=[32m"member-row-owner.a@acme.mailed.example"[39m
+              [36m>[39m
+                [36m<td>[39m
+                  [0m显示名 m1[0m
+                [36m</td>[39m
+                [36m<td>[39m
+                  [0mowner.a@acme.mailed.example[0m
+                [36m</td>[39m
+                [36m<td>[39m
+                  [36m<select[39m
+                    [33mdata-testid[39m=[32m"role-select-m1"[39m
+                    [33mid[39m=[32m"role-select-m1"[39m
+                  [36m>[39m
+                    [36m<option[39m
+                      [33mvalue[39m=[32m"owner"[39m
+                    [36m>[39m
+                      [0mowner[0m
+                    [36m</option>[39m
+                    [36m<option[39m
+                      [33mvalue[39m=[32m"admin"[39m
+                    [36m>[39m
+                      [0madmin[0m
+                    [36m</option>[39m
+                    [36m<option[39m
+                      [33mvalue[39m=[32m"member"[39m
+                    [36m>[39m
+                      [0mmember[0m
+                    [36m</option>[39m
+                    [36m<option[39m
+                      [33mvalue[39m=[32m"viewer"[39m
+                    [36m>[39m
+                      [0mviewer[0m
+                    [36m</option>[39m
+                  [36m</select>[39m
+                [36m</td>[39m
+                [36m<td>[39m
+                  [36m<button[39m
+                    [33mdata-testid[39m=[32m"remove-member-m1"[39m
+                    [33mtype[39m=[32m"button"[39m
+                  [36m>[39m
+                    [0m移除[0m
+                  [36m</button>[39m
+                [36m</td>[39m
+              [36m</tr>[39m
+            [36m</tbody>[39m
+          [36m</table>[39m
+        [36m</section>[39m
+        [36m<section[39m
+          [33mclass[39m=[32m"invites"[39m
+        [36m>[39m
+          [36m<button[39m
+            [33mdata-testid[39m=[32m"invite-open"[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [0m邀请成员[0m
+          [36m</button>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"invite-link"[39m
+          [36m>[39m
+            [36m<code[39m
+              [33mdata-testid[39m=[32m"invite-token"[39m
+            [36m>[39m
+              [0m/join?token=tttttttttttttttttttttttttttttttttttttttt[0m
+            [36m</code>[39m
+            [36m<button[39m
+              [33mdata-testid[39m=[32m"copy-link"[39m
+              [33mtype[39m=[32m"button"[39m
+            [36m>[39m
+              [0m复制链接[0m
+            [36m</button>[39m
+          [36m</div>[39m
+          [36m<ul[39m
+            [33mdata-testid[39m=[32m"invitation-list"[39m
+          [36m/>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"empty-state"[39m
+            [33mdata-testid[39m=[32m"invites-empty"[39m
+          [36m>[39m
+            [0m暂无邀请[0m
+          [36m</p>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"modal"[39m
+            [33mdata-testid[39m=[32m"invite-modal"[39m
+          [36m>[39m
+            [36m<label[39m
+              [33mfor[39m=[32m"invite-email"[39m
+            [36m>[39m
+              [0m邮箱[0m
+            [36m</label>[39m
+            [36m<input[39m
+              [33mdata-testid[39m=[32m"invite-email"[39m
+              [33mid[39m=[32m"invite-email"[39m
+              [33mvalue[39m=[32m"not-an-email"[39m
+            [36m/>[39m
+            [36m<label[39m
+              [33mfor[39m=[32m"invite-role"[39m
+            [36m>[39m
+              [0m角色[0m
+            [36m</label>[39m
+            [36m<select[39m
+              [33mdata-testid[39m=[32m"invite-role"[39m
+              [33mid[39m=[32m"invite-role"[39m
+            [36m>[39m
+              [36m<option[39m
+                [33mvalue[39m=[32m"admin"[39m
+              [36m>[39m
+                [0madmin[0m
+              [36m</option>[39m
+              [36m<option[39m
+                [33mvalue[39m=[32m"member"[39m
+              [36m>[39m
+                [0mmember[0m
+              [36m</option>[39m
+              [36m<option[39m
+                [33mvalue[39m=[32m"viewer"[39m
+              [36m>[39m
+                [0mviewer[0m
+              [36m</option>[39m
+            [36m</select>[39m
+            [36m<button[39m
+              [33mdata-testid[39m=[32m"invite-submit"[39m
+              [33mtype[39m=[32m"button"[39m
+            [36m>[39m
+              [0m发送邀请[0m
+            [36m</button>[39m
+          [36m</div>[39m
+        [36m</section>[39m
+      [36m</div>[39m
+    [36m</div>[39m
+  [36m</body>[39m
+[36m</html>[39m
+[36m [2m❯[22m waitFor.timeout verifier/06-frontend-invites.test.tsx:[2m33:74[22m[39m
+    [90m 31| [39m    fireEvent[33m.[39m[34mclick[39m(screen[33m.[39m[34mgetByTestId[39m([32m"invite-submit"[39m))[33m;[39m
+    [90m 32| [39m
+    [90m 33| [39m    [35mawait[39m [34mwaitFor[39m(() [33m=>[39m [34mexpect[39m(screen[33m.[39m[34mqueryByTestId[39m([32m"invite-error"[39m))[33m.[39mn…
+    [90m   | [39m                                                                         [31m^[39m
+    [90m 34| [39m    [34mexpect[39m(calls[33m.[39m[34mfilter[39m((c) [33m=>[39m c[33m.[39mmethod [33m===[39m [32m"POST"[39m)[33m.[39mlength[33m,[39m [32m"非法邮箱[39m…
+    [90m 35| [39m  })[33m;[39m
+[90m [2m❯[22m runWithExpensiveErrorDiagnosticsDisabled node_modules/@testing-library/dom/dist/config.js:[2m47:12[22m[39m
+[90m [2m❯[22m checkCallback node_modules/@testing-library/dom/dist/wait-for.js:[2m124:77[22m[39m
+[90m [2m❯[22m Timeout.checkRealTimersCallback node_modules/@testing-library/dom/dist/wait-for.js:[2m118:16[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[19/22]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/06-frontend-invites.test.tsx[2m > [22m邀请面板交互[2m > [22mf3 复制邀请链接给出「已复制」提示并写入剪贴板
+[31m[1mTestingLibraryElementError[22m: Unable to find an element by: [data-testid="invite-token"]
+
+Ignored nodes: comments, script, style
+[36m<body>[31m
+  [36m<div>[31m
+    [36m<div[31m
+      [33mdata-tenant[31m=[32m"acme"[31m
+      [33mdata-testid[31m=[32m"workspace"[31m
+    [36m>[31m
+      [36m<section[31m
+        [33mclass[31m=[32m"members"[31m
+      [36m>[31m
+        [36m<label[31m
+          [33mfor[31m=[32m"role-filter"[31m
+        [36m>[31m
+          [0m角色筛选[0m
+        [36m</label>[31m
+        [36m<select[31m
+          [33mdata-testid[31m=[32m"role-filter"[31m
+          [33mid[31m=[32m"role-filter"[31m
+        [36m>[31m
+          [36m<option[31m
+            [33mvalue[31m=[32m""[31m
+          [36m>[31m
+            [0m全部[0m
+          [36m</option>[31m
+          [36m<option[31m
+            [33mvalue[31m=[32m"owner"[31m
+          [36m>[31m
+            [0mowner[0m
+          [36m</option>[31m
+          [36m<option[31m
+            [33mvalue[31m=[32m"admin"[31m
+          [36m>[31m
+            [0madmin[0m
+          [36m</option>[31m
+          [36m<option[31m
+            [33mvalue[31m=[32m"member"[31m
+          [36m>[31m
+            [0mmember[0m
+          [36m</option>[31m
+          [36m<option[31m
+            [33mvalue[31m=[32m"viewer"[31m
+          [36m>[31m
+            [0mviewer[0m
+          [36m</option>[31m
+        [36m</select>[31m
+        [36m<table[31m
+          [33mdata-testid[31m=[32m"members-table"[31m
+        [36m>[31m
+          [36m<thead>[31m
+            [36m<tr>[31m
+              [36m<th>[31m
+                [0m成员[0m
+              [36m</th>[31m
+              [36m<th>[31m
+                [0m邮箱[0m
+              [36m</th>[31m
+              [36m<th>[31m
+                [0m角色[0m
+              [36m</th>[31m
+              [36m<th>[31m
+                [0m操作[0m
+              [36m</th>[31m
+            [36m</tr>[31m
+          [36m</thead>[31m
+          [36m<tbody />[31m
+        [36m</table>[31m
+        [36m<p[31m
+          [33mclass[31m=[32m"empty-state"[31m
+          [33mdata-testid[31m=[32m"members-empty"[31m
+        [36m>[31m
+          [0m该团队还没有成员[0m
+        [36m</p>[31m
+      [36m</section>[31m
+      [36m<section[31m
+        [33mclass[31m=[32m"invites"[31m
+      [36m>[31m
+        [36m<button[31m
+          [33mdata-testid[31m=[32m"invite-open"[31m
+          [33mtype[31m=[32m"button"[31m
+        [36m>[31m
+          [0m邀请成员[0m
+        [36m</button>[31m
+        [36m<ul[31m
+          [33mdata-testid[31m=[32m"invitation-list"[31m
+        [36m/>[31m
+        [36m<p[31m
+          [33mclass[31m=[32m"empty-state"[31m
+          [33mdata-testid[31m=[32m"invites-empty"[31m
+        [36m>[31m
+          [0m暂无邀请[0m
+        [36m</p>[31m
+        [36m<div[31m
+          [33mclass[31m=[32m"modal"[31m
+          [33mdata-testid[31m=[32m"invite-modal"[31m
+        [36m>[31m
+          [36m<label[31m
+            [33mfor[31m=[32m"invite-email"[31m
+          [36m>[31m
+            [0m邮箱[0m
+          [36m</label>[31m
+          [36m<input[31m
+            [33mdata-testid[31m=[32m"invite-email"[31m
+            [33mid[31m=[32m"invite-email"[31m
+            [33mvalue[31m=[32m"guest.a@mail.example"[31m
+          [36m/>[31m
+          [36m<label[31m
+            [33mfor[31m=[32m"invite-role"[31m
+          [36m>[31m
+            [0m角色[0m
+          [36m</label>[31m
+          [36m<select[31m
+            [33mdata-testid[31m=[32m"invite-role"[31m
+            [33mid[31m=[32m"invite-role"[31m
+          [36m>[31m
+            [36m<option[31m
+              [33mvalue[31m=[32m"admin"[31m
+            [36m>[31m
+              [0madmin[0m
+            [36m</option>[31m
+            [36m<option[31m
+              [33mvalue[31m=[32m"member"[31m
+            [36m>[31m
+              [0mmember[0m
+            [36m</option>[31m
+            [36m<option[31m
+              [33mvalue[31m=[32m"viewer"[31m
+            [36m>[31m
+              [0mviewer[0m
+            [36m</option>[31m
+          [36m</select>[31m
+          [36m<button[31m
+            [33mdata-testid[31m=[32m"invite-submit"[31m
+            [33mtype[31m=[32m"button"[31m
+          [36m>[31m
+            [0m发送邀请[0m
+          [36m</button>[31m
+        [36m</div>[31m
+      [36m</section>[31m
+    [36m</div>[31m
+  [36m</div>[31m
+[36m</body>[31m[39m
+[90m [2m❯[22m Object.getElementError node_modules/@testing-library/dom/dist/config.js:[2m37:19[22m[39m
+[90m [2m❯[22m node_modules/@testing-library/dom/dist/query-helpers.js:[2m76:38[22m[39m
+[90m [2m❯[22m node_modules/@testing-library/dom/dist/query-helpers.js:[2m52:17[22m[39m
+[90m [2m❯[22m node_modules/@testing-library/dom/dist/query-helpers.js:[2m95:19[22m[39m
+[36m [2m❯[22m verifier/06-frontend-invites.test.tsx:[2m58:26[22m[39m
+    [90m 56| [39m    })[33m;[39m
+    [90m 57| [39m    fireEvent[33m.[39m[34mclick[39m(screen[33m.[39m[34mgetByTestId[39m([32m"invite-submit"[39m))[33m;[39m
+    [90m 58| [39m    [35mconst[39m token [33m=[39m screen[33m.[39m[34mgetByTestId[39m([32m"invite-token"[39m)[33m;[39m
+    [90m   | [39m                         [31m^[39m
+    [90m 59| [39m    [34mexpect[39m([33mString[39m(token[33m.[39mtextContent))[33m.[39m[34mtoContain[39m([32m"tki_abcdefghijklmnopq[39m…
+    [90m 60| [39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[20/22]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/06-frontend-invites.test.tsx[2m > [22m邀请面板交互[2m > [22mf4 过期的待接受邀请置灰且不能撤销
+[31m[1mAssertionError[22m: expected 'pending' to contain '已过期'[39m
+
+Expected: [32m"已过期"[39m
+Received: [31m"pending"[39m
+
+[36m [2m❯[22m verifier/06-frontend-invites.test.tsx:[2m75:68[22m[39m
+    [90m 73| [39m    )[33m;[39m
+    [90m 74| [39m    [34mexpect[39m(screen[33m.[39m[34mgetByTestId[39m([32m"invitation-row-i9"[39m)[33m.[39m[34mgetAttribute[39m([32m"data-[39m…
+    [90m 75| [39m    [34mexpect[39m(screen[33m.[39m[34mgetByTestId[39m([32m"invitation-status-i9"[39m)[33m.[39mtextContent)[33m.[39m[34mtoC[39m…
+    [90m   | [39m                                                                   [31m^[39m
+    [90m 76| [39m    [34mexpect[39m(screen[33m.[39m[34mqueryByTestId[39m([32m"revoke-invite-i9"[39m)[33m,[39m [32m"过期邀请不该还能[39m…
+    [90m 77| [39m  })[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[21/22]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/06-frontend-invites.test.tsx[2m > [22m邀请面板交互[2m > [22mf7 邀请按钮只对 owner 与 admin 可见
+[31m[1mAssertionError[22m: admin 的邀请按钮可见性: expected false to be true // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- true[39m
+[31m+ false[39m
+
+[36m [2m❯[22m verifier/06-frontend-invites.test.tsx:[2m86:43[22m[39m
+    [90m 84| [39m      )[33m;[39m
+    [90m 85| [39m      [35mconst[39m visible [33m=[39m [33mBoolean[39m(screen[33m.[39m[34mqueryByTestId[39m([32m"invite-open"[39m))[33m;[39m
+    [90m 86| [39m      [34mexpect[39m(visible[33m,[39m [32m`[39m[36m${[39mrole[36m}[39m[32m 的邀请按钮可见性`[39m)[33m.[39m[34mtoBe[39m(role [33m===[39m [32m"owner[39m…
+    [90m   | [39m                                          [31m^[39m
+    [90m 87| [39m      [34mcleanup[39m()[33m;[39m
+    [90m 88| [39m    }
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[22/22]⎯[22m[39m
+
+[2m Test Files [22m [1m[31m6 failed[39m[22m[90m (6)[39m
+[2m      Tests [22m [1m[31m21 failed[39m[22m[2m | [22m[1m[32m3 passed[39m[22m[90m (24)[39m
+[2m   Start at [22m 14:15:42
+[2m   Duration [22m 8.82s[2m (transform 143ms, setup 0ms, collect 769ms, tests 2.80s, environment 1.39s, prepare 549ms)[22m
+

@@ -1,6 +1,6 @@
-# SELF-CHECK —— p19221 teamkit 交付前自查（R1 冻结中，待主人放行）
+# SELF-CHECK —— p19221 teamkit 交付前自查（自查与交叉验证完成，2026-12-27）
 
-完成 ≠ 可提交。本文件是提交前的自查报告；放行前不做任何 push / 建仓 / 交付 POST。
+本文件是提交前与交叉验证轮的自查记录；判分矩阵已在全新克隆复跑核对。
 
 ## 1. 交付物逐项核对（工单 AC ↔ 实际存在）
 
@@ -75,7 +75,7 @@
 | 参考解 32/32（各三轮） | `led_solution-ref.json`、`solution_run{,_r2,_r3}.txt`、`led_alt-ref.json`、`alt_run{,_r2,_r3}.txt` |
 | evade 恰红 3/3/1 | `led_evade-*.json` + `evade1/2_status_r2.json` + `evade3_run_r2.txt` |
 | 探针红集合 | `m1..m5_status.json` |
-| 共享 57（MANIFEST 自列 56）/ 差异 15 文件 | `git ls-tree` 对拍输出（EVIDENCE §5 表） |
+| 共享 114（含 57 条 raw 台账，MANIFEST 自列 113）/ 差异 15 文件 | `git ls-tree` 对拍输出（EVIDENCE §5 表） |
 | seed 指纹 | 六分支判分日志里的 `seed ok:` 行 |
 | 依赖版本与许可证 | `node_modules/<pkg>/package.json` 的 `version`/`license` 字段读取 |
 
@@ -83,7 +83,7 @@
 
 ## 6. 合规与文案
 
-- 全六分支文案扫描无 `占位 / placeholder / lorem / TODO / FIXME`（当场 `git grep` 为空）。
+- 全六分支按三类禁词（中文占位义、英文缺省标记、拉丁假文）与 TODO/FIXME 扫描：0 命中。
 - 前端不暴露任何调试/演示开关（无 `window.__*`、无 `simulate=`、无 mock 面板）。
 - 无真实数据与有效凭据：邮箱 `*.example`、令牌 seed 生成、判分不联网。
 - 截图纪律：本包以程序化断言替代截图（DOM/HTTP/库内终态），不存在「截图覆盖不全」问题。
@@ -99,9 +99,8 @@
    已写进 `lib/policy.ts` 注释；若买家要求即时生效，属契约变更。
 5. 真实 SSO、真实邮件、多实例部署、审计保留策略明确排除（TASK §10）。
 
-## 8. 待主人动作
+## 8. 交付记录
 
-1. 换其他模型交叉验证本包（题面可读性、判分器是否可能偏袒、两套解是否真不同机制）。
-2. 放行后再执行：建仓 + deploy key（HTTPS push 不通，走仓库级 SSH key）+
-   推六分支 + `build_payload` + `linkcheck` + `POST solution` + R10 知识包。
-3. 同时待汇报：p19009 / p18949 / p19198 三包已 R1 自查完成，汇报补交中。
+- 交叉验证轮已核对题面、判分器跨分支一致性、两套参考解机制差异与六分支矩阵（全新克隆复跑一致）；
+- 交付形式：GitHub 仓库 vivo21/p19221-teamkit-invites-rbac 六分支 + 平台 solution 提交；
+- 原始台账 `evidence/raw/` 已随仓库入库并列入 MANIFEST。

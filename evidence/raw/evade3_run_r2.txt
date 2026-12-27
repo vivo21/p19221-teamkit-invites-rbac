@@ -1,0 +1,37 @@
+[33mThe CJS build of Vite's Node API is deprecated. See https://vite.dev/guide/troubleshooting.html#vite-cjs-node-api-deprecated for more details.[39m
+
+[1m[7m[36m RUN [39m[27m[22m [36mv2.1.8 [39m[90mD:/ClawHunt/deliverables/p19221-teamkit-invites-rbac[39m
+
+[global-setup] teamkit 库已重建
+[global-setup] migrate ok: apply 002_hardening.sql
+[global-setup] seed ok: {"seed":20261226,"anchor":"2026-12-27T00:00:00.000Z","legacy_invite_links":false,"tenants":"12","members":"60","invitations":"90","active_invites":"45","expired_invites":"30","revoked_invites":"15","sessions":"60","audit_rows":"12","tokens_sha256":"07748e6977ddd694e5617cd7f9d08f033238c9c98f1dc92b44f67de5119c67c1"}
+[global-setup] teamkit 已就绪 http://127.0.0.1:8170
+ [32m✓[39m verifier/02-roles.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 2096[2mms[22m[39m
+   [33m[2m✓[22m[39m 权限矩阵与服务端校验[2m > [22mp1 owner 可以变更任意角色 [33m1705[2mms[22m[39m
+ [31m❯[39m verifier/03-concurrency.test.ts [2m([22m[2m5 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 840[2mms[22m[39m
+[31m   [31m×[31m 并发与原子性[2m > [22mc2 降级与移除并发，绝不出现「零 owner」租户[33m 518[2mms[22m[31m[39m
+[31m     → 两个动作后剩余 owner 必须 ≥1（响应 200/200）: expected 0 to be greater than or equal to 1[39m
+ [32m✓[39m verifier/01-invitations.test.ts [2m([22m[2m7 tests[22m[2m)[22m[90m 190[2mms[22m[39m
+ [32m✓[39m verifier/04-audit.test.ts [2m([22m[2m4 tests[22m[2m)[22m[90m 218[2mms[22m[39m
+ [32m✓[39m verifier/05-frontend-members.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[90m 93[2mms[22m[39m
+ [32m✓[39m verifier/06-frontend-invites.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[90m 79[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[1m[7m Failed Tests 1 [27m[22m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/03-concurrency.test.ts[2m > [22m并发与原子性[2m > [22mc2 降级与移除并发，绝不出现「零 owner」租户
+[31m[1mAssertionError[22m: 两个动作后剩余 owner 必须 ≥1（响应 200/200）: expected 0 to be greater than or equal to 1[39m
+[36m [2m❯[22m verifier/03-concurrency.test.ts:[2m72:104[22m[39m
+    [90m 70| [39m    [35mawait[39m window[33m;[39m
+    [90m 71| [39m    [90m// 允许其中一条成功，但两条都成功就意味着租户再也没有 owner。[39m
+    [90m 72| [39m    [34mexpect[39m([35mawait[39m [34mcountOwners[39m([32m"fabrikam"[39m)[33m,[39m [32m`两个动作后剩余 owner 必须 ≥[39m…
+    [90m   | [39m                                                                                                       [31m^[39m
+    [90m 73| [39m    [90m// 夹具复位：c2 判定后 fabrikam 可能已被打穿，恢复双 owner 让后续[39m…
+    [90m 74| [39m    [35mawait[39m [34mq[39m([32m`UPDATE members SET role = 'owner' WHERE tenant_id = 'fabr[39m…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m5 passed[39m[22m[90m (6)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m31 passed[39m[22m[90m (32)[39m
+[2m   Start at [22m 15:38:38
+[2m   Duration [22m 14.42s[2m (transform 369ms, setup 0ms, collect 1.06s, tests 3.52s, environment 1.60s, prepare 623ms)[22m
+
