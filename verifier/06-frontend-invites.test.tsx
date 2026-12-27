@@ -55,7 +55,9 @@ describe("邀请面板交互", () => {
       text: async () => "",
     });
     fireEvent.click(screen.getByTestId("invite-submit"));
-    const token = screen.getByTestId("invite-token");
+    // 提交是异步链路（fetch→setState→渲染），findBy 给 act 之外的微任务留出口；
+    // 同步 getBy 会把「慢一拍的正确实现」误判成没实现。
+    const token = await screen.findByTestId("invite-token", {}, { timeout: 1500 });
     expect(String(token.textContent)).toContain("tki_abcdefghijklmnopqrstuvwxyz1234");
 
     fireEvent.click(screen.getByTestId("copy-link"));

@@ -44,10 +44,13 @@ const at = (hours) => new Date(ANCHOR_MS + hours * HOUR).toISOString();
  * - orion 四种角色各一人 → 权限矩阵逐格断言都在这个租户里做；
  * - contoso / fabrikam 有两名 owner → 「最后一名 owner」必须在单 owner 租户上测；
  * - quadra 预置 18 条有效邀请 → 再创建 2 条正好到 20 上限，第 3 条应 409；
- * - riverstone 预置 22 条有效邀请 + 40 席位 → 并发接受样本池。
+ * - riverstone 预置 16 条有效邀请 + 40 席位 → 并发接受样本池。
+ *   16 是刻意留的：配额上限 20 是契约，c1/c4/c5 还要在 riverstone 各建 1 条，
+ *   任何「样本池 ≥ 20」的预置都会让正确实现把自己的样本挡在配额外。
+ *   多出的 6 条挪到 acme（组一只建 6 条，离 20 也远），总量 90/45/30/15 不变。
  */
 const TENANTS = [
-  { id: "acme", name: "Acme 工坊", seat: 14, roles: ["owner", "admin", "member", "member", "member", "viewer"], invites: { expired: 3, active: 1, revoked: 2 } },
+  { id: "acme", name: "Acme 工坊", seat: 14, roles: ["owner", "admin", "member", "member", "member", "viewer"], invites: { expired: 3, active: 7, revoked: 2 } },
   { id: "northwind", name: "Northwind 物流", seat: 4, roles: ["owner", "admin", "member"], invites: { expired: 2, active: 0, revoked: 1 } },
   { id: "globex", name: "Globex 材料", seat: 3, roles: ["owner", "member", "member"], invites: { expired: 2, active: 0, revoked: 1 } },
   { id: "inkworks", name: "Inkworks 印刷", seat: 6, roles: ["owner", "admin", "member", "member", "viewer"], invites: { expired: 3, active: 1, revoked: 1 } },
@@ -55,10 +58,10 @@ const TENANTS = [
   { id: "fabrikam", name: "Fabrikam 制造", seat: 8, roles: ["owner", "owner", "admin", "member", "member"], invites: { expired: 3, active: 0, revoked: 1 } },
   { id: "lumina", name: "Lumina 照明", seat: 5, roles: ["owner", "member", "member", "member", "member"], invites: { expired: 3, active: 0, revoked: 1 } },
   { id: "meridian", name: "Meridian 测绘", seat: 6, roles: ["owner", "admin", "viewer", "viewer"], invites: { expired: 3, active: 1, revoked: 1 } },
-  { id: "orion", name: "Orion 观测", seat: 6, roles: ["owner", "admin", "member", "viewer"], invites: { expired: 3, active: 1, revoked: 1 } },
+  { id: "orion", name: "Orion 观测", seat: 12, roles: ["owner", "admin", "member", "viewer"], invites: { expired: 3, active: 1, revoked: 1 } },
   { id: "pinewood", name: "Pinewood 木作", seat: 8, roles: ["owner", "admin", "admin", "member", "member"], invites: { expired: 4, active: 1, revoked: 1 } },
   { id: "quadra", name: "Quadra 计数", seat: 40, roles: ["owner", "admin", "member", "member", "member", "member", "member", "member", "viewer"], invites: { expired: 2, active: 18, revoked: 2 } },
-  { id: "riverstone", name: "Riverstone 水务", seat: 40, roles: ["owner", "admin", "member", "member", "member", "member", "member", "member", "viewer"], invites: { expired: 0, active: 22, revoked: 2 } },
+  { id: "riverstone", name: "Riverstone 水务", seat: 40, roles: ["owner", "admin", "member", "member", "member", "member", "member", "member", "viewer"], invites: { expired: 0, active: 16, revoked: 2 } },
 ];
 
 const INVITE_ROLES = ["member", "admin", "viewer"];
