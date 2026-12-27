@@ -1,0 +1,12 @@
+diff --git a/lib/service/members.ts b/lib/service/members.ts
+index 3dac63b..788f8c0 100644
+--- a/lib/service/members.ts
++++ b/lib/service/members.ts
+@@ -95,7 +95,6 @@ export async function changeRole(
+       actorEmail: actor.email,
+       targetType: "member",
+       targetId: memberId,
+-      detail: { from: String(target.role), to: role },
+     });
+     return toRow(await getMemberRow(c, tenantId, memberId));
+   });

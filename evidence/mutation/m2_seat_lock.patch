@@ -1,0 +1,13 @@
+diff --git a/lib/service/invitations.ts b/lib/service/invitations.ts
+index 44d9f99..3ab4f7b 100644
+--- a/lib/service/invitations.ts
++++ b/lib/service/invitations.ts
+@@ -170,7 +170,7 @@ export async function acceptInvitation(token: string): Promise<{
+       throw new ApiError(410, "INVITE_NOT_PENDING", "邀请已被撤销或已被使用");
+     }
+     const inv = claimed.rows[0];
+-    const tenant = await c.query(`SELECT seat_limit FROM tenants WHERE id = $1 FOR UPDATE`, [inv.tenant_id]);
++    const tenant = await c.query(`SELECT seat_limit FROM tenants WHERE id = $1`, [inv.tenant_id]);
+     if (!tenant.rowCount) throw new ApiError(404, "TENANT_NOT_FOUND", "租户不存在");
+     const used = await c.query(`SELECT count(*)::int AS n FROM members WHERE tenant_id = $1`, [inv.tenant_id]);
+     if (Number(used.rows[0].n) >= Number(tenant.rows[0].seat_limit)) {

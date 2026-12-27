@@ -1,0 +1,12 @@
+diff --git a/lib/session.ts b/lib/session.ts
+index 8add0c1..7d7c97e 100644
+--- a/lib/session.ts
++++ b/lib/session.ts
+@@ -57,6 +57,6 @@ export async function requireActor(req: Request): Promise<Actor> {
+  */
+ export function assertTenantScope(actor: Actor, tenantId: string): void {
+   if (actor.tenantId !== tenantId) {
+-    throw new ApiError(404, "TENANT_NOT_FOUND", "租户或资源不存在");
++    throw new ApiError(403, "FORBIDDEN", "无权访问该租户");
+   }
+ }
