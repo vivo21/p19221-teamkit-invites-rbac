@@ -34,7 +34,7 @@ describe("邀请面板交互", () => {
     expect(calls.filter((c) => c.method === "POST").length, "非法邮箱不该打服务端").toBe(0);
   });
 
-  it("f3 复制邀请链接给出「已复制」提示并写入剪贴板", () => {
+  it("f3 复制邀请链接给出「已复制」提示并写入剪贴板", async () => {
     installFetch(OK);
     const clip = stubClipboard();
     render(
