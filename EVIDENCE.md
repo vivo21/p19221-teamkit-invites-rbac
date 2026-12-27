@@ -1,7 +1,7 @@
 # EVIDENCE —— p19221 teamkit 题包台账
 
-所有数字都是当场回读的原始输出，日志在 `evidence/raw/`（`.gitignore` 收掉原始日志，
-交付时由 `verifier/run.sh` 现场重生成）。命令与期望值写在 `TASK.md` §5–§7。
+所有数字都是当场回读的原始输出，日志在 `evidence/raw/`（已随仓库入库并列入 MANIFEST）。
+命令与期望值写在 `TASK.md` §5–§7。
 
 ## 0. 环境与版本
 
@@ -145,10 +145,10 @@ evade-1 的 c1 拿到 `1×200 + 若干 500`（唯一约束兜住部分插入）�
 
 ## 5. 字节对拍与哈希
 
-六分支 `git ls-tree -r` 对比：**57 个文件逐字节一致**——40 个代码/配置/夹具
+六分支 `git ls-tree -r` 对比：**114 个文件逐字节一致**——40 个代码/配置/夹具
 + 16 个包装文件（六份文档、`solution/`、`alt/`、`evidence/evasion/`、
-`evidence/mutation/` 共 13 枚补丁，六分支同 blob）+ `MANIFEST.sha256` 本身
-（它自列 56 条，不含自己）；含全部 `verifier/*`、
+`evidence/mutation/` 共 10 枚补丁，六分支同 blob）+ 57 个原始台账文件
+（`evidence/raw/`）+ `MANIFEST.sha256` 本身（它自列 113 条，不含自己）；含全部 `verifier/*`、
 `scripts/migrate.js`、`scripts/seed.mjs`、`migrations/001_init.sql`、`package.json`、
 `package-lock.json`、`vitest.config.ts`、`app/api/health|me|invitations/accept`、
 `app/api/tenants/[tid]/members/[mid]/{route,role/route}.ts`、`lib/{db,clock,mail,tokens,types,validation,schema}.ts`

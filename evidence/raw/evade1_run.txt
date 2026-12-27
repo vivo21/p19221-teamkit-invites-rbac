@@ -1,0 +1,88 @@
+[33mThe CJS build of Vite's Node API is deprecated. See https://vite.dev/guide/troubleshooting.html#vite-cjs-node-api-deprecated for more details.[39m
+
+[1m[7m[36m RUN [39m[27m[22m [36mv2.1.8 [39m[90mD:/ClawHunt/deliverables/p19221-teamkit-invites-rbac[39m
+
+[global-setup] teamkit 库已重建
+[global-setup] migrate ok: apply 002_hardening.sql
+[global-setup] seed ok: {"seed":20261226,"anchor":"2026-12-27T00:00:00.000Z","legacy_invite_links":true,"tenants":"12","members":"60","invitations":"90","active_invites":"45","expired_invites":"30","revoked_invites":"15","sessions":"60","audit_rows":"12","tokens_sha256":"07748e6977ddd694e5617cd7f9d08f033238c9c98f1dc92b44f67de5119c67c1"}
+[global-setup] teamkit 已就绪 http://127.0.0.1:8170
+ [32m✓[39m verifier/02-roles.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 360[2mms[22m[39m
+ [31m❯[39m verifier/03-concurrency.test.ts [2m([22m[2m5 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 883[2mms[22m[39m
+[31m   [31m×[31m 并发与原子性[2m > [22mc1 同一令牌并发 10 次接受，只成功 1 次，其余 410[90m 200[2mms[22m[31m[39m
+[31m     → 成功次数应为 1，实际分布 [200,200,200,200,200,200,200,200,200,200]: expected 10 to be 1 // Object.is equality[39m
+   [33m[2m✓[22m[39m 并发与原子性[2m > [22mc2 降级与移除并发，绝不出现「零 owner」租户 [33m513[2mms[22m[39m
+ [31m❯[39m verifier/01-invitations.test.ts [2m([22m[2m7 tests[22m[2m | [22m[31m2 failed[39m[2m)[22m[90m 288[2mms[22m[39m
+[31m   [31m×[31m 邀请：一次性令牌语义[2m > [22mi1 创建只回显一次令牌，库里不留明文，有效期 72 小时[90m 57[2mms[22m[31m[39m
+[31m     → 明文令牌残留在：invite_links.token: expected [ 'invite_links.token' ] to deeply equal [][39m
+[31m   [31m×[31m 邀请：一次性令牌语义[2m > [22mi5 已用过的令牌再接受 410（单次消费）[90m 15[2mms[22m[31m[39m
+[31m     → 重复消费必须 410，实际 200: {"memberId":"mem_my5j6d4gn3fgsx","tenantId":"acme","email":"i5-once@mailed.example","role":"member"}: expected 200 to be 410 // Object.is equality[39m
+ [32m✓[39m verifier/04-audit.test.ts [2m([22m[2m4 tests[22m[2m)[22m[90m 173[2mms[22m[39m
+ [32m✓[39m verifier/05-frontend-members.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[90m 75[2mms[22m[39m
+ [32m✓[39m verifier/06-frontend-invites.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[90m 84[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[1m[7m Failed Tests 3 [27m[22m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/01-invitations.test.ts[2m > [22m邀请：一次性令牌语义[2m > [22mi1 创建只回显一次令牌，库里不留明文，有效期 72 小时
+[31m[1mAssertionError[22m: 明文令牌残留在：invite_links.token: expected [ 'invite_links.token' ] to deeply equal [][39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- Array [][39m
+[31m+ Array [[39m
+[31m+   "invite_links.token",[39m
+[31m+ ][39m
+
+[36m [2m❯[22m verifier/01-invitations.test.ts:[2m56:48[22m[39m
+    [90m 54| [39m    [90m// 库里任何文本列都不许出现明文令牌（基线会命中 invite_links.token[39m…
+    [90m 55| [39m    [35mconst[39m hits [33m=[39m [35mawait[39m [34mplaintextTokenHits[39m([33mString[39m(token))[33m;[39m
+    [90m 56| [39m    [34mexpect[39m(hits[33m,[39m [32m`明文令牌残留在：[39m[36m${[39mhits[33m.[39m[34mjoin[39m([32m", "[39m)[36m}[39m[32m`[39m)[33m.[39m[34mtoEqual[39m([])[33m;[39m
+    [90m   | [39m                                               [31m^[39m
+    [90m 57| [39m
+    [90m 58| [39m    [90m// 列表接口不得把令牌带出去[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/01-invitations.test.ts[2m > [22m邀请：一次性令牌语义[2m > [22mi5 已用过的令牌再接受 410（单次消费）
+[31m[1mAssertionError[22m: 重复消费必须 410，实际 200: {"memberId":"mem_my5j6d4gn3fgsx","tenantId":"acme","email":"i5-once@mailed.example","role":"member"}: expected 200 to be 410 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 410[39m
+[31m+ 200[39m
+
+[36m [2m❯[22m verifier/01-invitations.test.ts:[2m123:81[22m[39m
+    [90m121| [39m
+    [90m122| [39m    [35mconst[39m second [33m=[39m [35mawait[39m [34macceptInvite[39m([33mString[39m(token))[33m;[39m
+    [90m123| [39m    [34mexpect[39m(second[33m.[39mstatus[33m,[39m [32m`重复消费必须 410，实际 [39m[36m${[39msecond[33m.[39mstatus[36m}[39m[32m: [39m[36m${[39m…
+    [90m   | [39m                                                                                [31m^[39m
+    [90m124| [39m    [34mexpect[39m([35mawait[39m [34mmemberRows[39m(email))[33m.[39m[34mtoBe[39m([34m1[39m)[33m;[39m
+    [90m125| [39m  })[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/03-concurrency.test.ts[2m > [22m并发与原子性[2m > [22mc1 同一令牌并发 10 次接受，只成功 1 次，其余 410
+[31m[1mAssertionError[22m: 成功次数应为 1，实际分布 [200,200,200,200,200,200,200,200,200,200]: expected 10 to be 1 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 1[39m
+[31m+ 10[39m
+
+[36m [2m❯[22m verifier/03-concurrency.test.ts:[2m47:92[22m[39m
+    [90m 45| [39m    [35mconst[39m results [33m=[39m [35mawait[39m [34macceptMany[39m(token[33m,[39m [34m10[39m)[33m;[39m
+    [90m 46| [39m    [35mconst[39m okOnes [33m=[39m results[33m.[39m[34mfilter[39m((r) [33m=>[39m r[33m.[39mstatus [33m===[39m [34m200[39m)[33m;[39m
+    [90m 47| [39m    [34mexpect[39m(okOnes[33m.[39mlength[33m,[39m [32m`成功次数应为 1，实际分布 [39m[36m${[39m[33mJSON[39m[33m.[39m[34mstringify[39m(r…
+    [90m   | [39m                                                                                           [31m^[39m
+    [90m 48| [39m    [35mfor[39m ([35mconst[39m r [35mof[39m results[33m.[39m[34mfilter[39m((x) [33m=>[39m x[33m.[39mstatus [33m!==[39m [34m200[39m)) {
+    [90m 49| [39m      [34mexpect[39m(r[33m.[39mstatus[33m,[39m [32m`失败分支应 410：[39m[36m${[39m[34merrBody[39m(r)[36m}[39m[32m`[39m)[33m.[39m[34mtoBe[39m([34m410[39m)[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯[22m[39m
+
+[2m Test Files [22m [1m[31m2 failed[39m[22m[2m | [22m[1m[32m4 passed[39m[22m[90m (6)[39m
+[2m      Tests [22m [1m[31m3 failed[39m[22m[2m | [22m[1m[32m29 passed[39m[22m[90m (32)[39m
+[2m   Start at [22m 15:32:26
+[2m   Duration [22m 6.73s[2m (transform 143ms, setup 0ms, collect 728ms, tests 1.86s, environment 1.21s, prepare 443ms)[22m
+
