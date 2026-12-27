@@ -5,6 +5,14 @@ import type { InvitationVM, Role } from "@/lib/types";
 import { can } from "@/lib/rbac";
 import { EmptyState } from "./EmptyState";
 
+/** effective → 展示文案。文案是契约（f4 断言「已过期」），改词必须连测试一起改。 */
+const EFFECTIVE_LABEL: Record<string, string> = {
+  pending: "待接受",
+  expired: "已过期",
+  revoked: "已撤销",
+  accepted: "已接受",
+};
+
 interface Props {
   actorRole: Role | null;
   invitations: InvitationVM[];
@@ -27,9 +35,9 @@ export function InvitePanel({
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("member");
-  // 症状3（基线）：这里只把按钮对 viewer 藏起来，member 依然看得到、点得动，
-  // 而服务端根本不校验（见 lib/rbac.requireAction），所以越权写请求会成功。
-  const mayInvite = actorRole === "owner";
+  // 前端可见性与服务端矩阵一致：owner 与 admin 都能邀请（f7）。
+  // 隐藏只是体验，真正的门在 lib/rbac.requireAction——两边都必须有。
+  const mayInvite = actorRole === "owner" || actorRole === "admin";
 
   async function submit() {
     await onInvite(email, role);
@@ -53,11 +61,11 @@ export function InvitePanel({
       <ul data-testid="invitation-list">
         {invitations.map((inv) => (
           <li key={inv.id} data-testid={`invitation-row-${inv.id}`} data-effective={inv.effective}>
-            {/* 症状2（基线）：展示只看原始 status，不看服务端算出的 effective，
-                所以「过期但未撤销」的邀请在前端仍是可点的 pending。 */}
+            {/* 展示的是服务端算出的 effective（「此刻实际算什么」）：
+                过期未撤销的行显示「已过期」，且不再提供撤销入口（f4）。 */}
             <span>{inv.email}</span>
-            <span data-testid={`invitation-status-${inv.id}`}>{inv.status}</span>
-            {inv.status === "pending" && mayInvite ? (
+            <span data-testid={`invitation-status-${inv.id}`}>{EFFECTIVE_LABEL[inv.effective] ?? inv.effective}</span>
+            {inv.effective === "pending" && mayInvite ? (
               <button type="button" data-testid={`revoke-invite-${inv.id}`} onClick={() => onRevoke(inv.id)}>
                 撤销
               </button>

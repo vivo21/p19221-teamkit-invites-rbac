@@ -33,11 +33,13 @@ export function can(role: Role, action: Action): boolean {
 }
 
 /**
- * 症状3（基线）：矩阵只被前端用来隐藏按钮。服务端的 requireAction 在这里直接放行，
- * 因此 viewer 调用写接口会拿到 200 而不是 403。修复见参考解（把矩阵搬到服务端拦截）。
+ * 参考解 A：矩阵在服务端强制。前端隐藏按钮只是体验，
+ * 真正的门在这里——绕过 UI 直接打接口也必须 403（p3/p4/p7 判定）。
  */
-export function requireAction(_actorRole: Role, _action: Action): void {
-  return;
+export function requireAction(actorRole: Role, action: Action): void {
+  if (!can(actorRole, action)) {
+    throw new ApiError(403, "FORBIDDEN", `角色 ${actorRole} 无权执行 ${action}`);
+  }
 }
 
 /** 角色升级/降级的字面量校验：邀请不得授予 owner。 */

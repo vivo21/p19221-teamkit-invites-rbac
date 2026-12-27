@@ -6,6 +6,9 @@ import { MembersTable } from "./MembersTable";
 import { InvitePanel } from "./InvitePanel";
 import { Toast } from "./Toast";
 
+// 与服务端 lib/validation.ts 的 emailSchema 同一规则：前后端只有一把尺子。
+const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
+
 interface Props {
   tenantId: string;
   actor: ActorVM | null;
@@ -43,7 +46,6 @@ export function MembersWorkspace({ tenantId, actor, initialMembers, initialInvit
   }
 
   async function onChangeRole(memberId: string, role: Role) {
-    // 基线：失败时只把表格刷回服务端状态，不给任何错误提示（前端契约缺 role-change-error）。
     setPendingRole((p) => ({ ...p, [memberId]: role }));
     const res = await fetch(`/api/tenants/${tenantId}/members/${memberId}/role`, {
       method: "POST",
@@ -52,32 +54,46 @@ export function MembersWorkspace({ tenantId, actor, initialMembers, initialInvit
       credentials: "include",
     });
     if (!res.ok) {
+      // 失败：回滚到服务端真相 + 给出可见原因（f6）。静默刷表格
+      // 会让用户以为「改成功了又被退回」，把服务端 409 当成 UI 故障。
+      const body = (await res.json().catch(() => null)) as { message?: string } | null;
+      setRoleError(body?.message ?? "角色变更失败");
       setPendingRole({});
       await refreshMembers(filterRole);
       return;
     }
+    setRoleError(null);
     setPendingRole({});
     await refreshMembers(filterRole);
   }
 
   async function onInvite(email: string, role: Role) {
-    // 基线：不做客户端邮箱校验，服务端 422 也不回显到 invite-error。
+    // 客户端先校验（正则与服务端 validation.ts 同源）：非法邮箱不发请求（f2）。
+    if (!EMAIL_RE.test(email)) {
+      setInviteError("邮箱格式不合法");
+      return;
+    }
     const res = await fetch(`/api/tenants/${tenantId}/invitations`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email, role }),
       credentials: "include",
     });
-    if (res.ok) {
-      const body = (await res.json()) as { token?: string };
-      if (body.token) setLastLink(`/join?token=${body.token}`);
-      await refreshInvitations();
+    if (!res.ok) {
+      const body = (await res.json().catch(() => null)) as { message?: string } | null;
+      setInviteError(body?.message ?? "邀请发送失败");
+      return;
     }
+    setInviteError(null);
+    const body = (await res.json()) as { token?: string | null };
+    if (body.token) setLastLink(`/join?token=${body.token}`);
+    await refreshInvitations();
   }
 
   function onCopy(link: string) {
-    // 基线：只写剪贴板，不给用户任何「链接已复制」的确认（前端契约缺 copy-link-toast）。
+    // 剪贴板写入本身没有反馈，必须给可见确认（f3）。
     void navigator.clipboard?.writeText(link);
+    setToast("链接已复制");
   }
 
   async function onRevoke(invitationId: string) {

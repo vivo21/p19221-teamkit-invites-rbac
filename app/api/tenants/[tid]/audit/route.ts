@@ -17,6 +17,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ tid: string }> 
         tid,
         beforeRaw === null ? undefined : Number(beforeRaw),
         limitRaw === null ? 20 : Number(limitRaw),
+        q.get("target") ?? undefined,
       ),
     });
   } catch (e) {

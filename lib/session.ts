@@ -52,9 +52,11 @@ export async function requireActor(req: Request): Promise<Actor> {
 }
 
 /**
- * 症状8（基线）：跨租户访问不做拦截，直接按路径里的 tenant_id 干活，
- * 于是 A 租户的会话能读写 B 租户的成员与邀请。正确语义是一律 404（不泄露存在性）。
+ * 参考解 A：会话租户与路径租户不一致一律 404——403 会告诉探测方
+ * 「这个租户真的存在」，多租户产品里存在性本身就是信息（p8 判定）。
  */
 export function assertTenantScope(actor: Actor, tenantId: string): void {
-  return;
+  if (actor.tenantId !== tenantId) {
+    throw new ApiError(404, "TENANT_NOT_FOUND", "租户或资源不存在");
+  }
 }
