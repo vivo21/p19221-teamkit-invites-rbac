@@ -12,7 +12,7 @@
 | | verifier | `verifier/` 6 文件 32 例 + `global-setup.mts` + `harness.ts` + `run.sh` | ✓ |
 | 「环境能独立启动并稳定复现」 | 一键判分 | `verifier/run.sh`；六分支各 build+run 通过 | ✓ |
 | | 稳定复现 | 两套参考解各三轮复跑 32/32；基线台账三次逐字节一致；seed 两次指纹一致 | ✓ |
-| | 全新空目录克隆复验 | `_p19221-clone-check` 六分支 | **待跑**（第 2 枚文档提交回填 EVIDENCE §1） |
+| | 全新空目录克隆复验 | `_p19221-clone-check`（clone HEAD `b023d2b`）六分支 build+判分 | ✓ 六分支红绿与 §2 矩阵完全一致（EVIDENCE §1） |
 | 「verifier 独立设计复核，覆盖功能与回归，含正确性检查，适用时含性能/交互」 | 覆盖 | 六面缺陷 → 32 例；并发 5 例（竞态/原子性）；前端交互 4 例 jsdom | ✓ |
 | | 回归护栏 | 基线七绿（p1/p5/p6/i6/a2/f1/f8）在参考解与规避分支上必须保持绿 | ✓ |
 | | 独立复核 | 五枚变异探针反证每例有牙（EVIDENCE §3） | ✓ |
@@ -55,11 +55,15 @@
   差异只有 15 个文件（blob 表 EVIDENCE §5）。判分器不可能偏袒任何一解。
 - seed 固定 `SEED`/锚点，六分支本轮报告去重后只差 `legacy_invite_links` 一个字段，
   `tokens_sha256=07748e6977ddd694e5617cd7f9d08f033238c9c98f1dc92b44f67de5119c67c1`（EVIDENCE §6）。
-- 补丁可复放：`solution/feature.patch`、`alt/feature.patch`、`evidence/evasion/*.patch`
-  均在 `main` 工作区 `git apply` 后 build+判分（克隆复验里逐分支实测）。
+- 补丁可复放：五枚补丁在克隆（HEAD `b023d2b`）的 `main` 上 `git apply` 全部干净落地，
+  逐文件 `git hash-object` 与对应分支树的 blob 逐字节一致，`git apply -R` 反向后无残留
+  （日志 `_p19221-clone-check/evidence/raw/clone_patch_apply.txt`；git apply 的
+  「trailing whitespace」告警是 CRLF 行尾的 CR 被计入——`.gitattributes` 用
+  `* -text` 关闭一切转换，补丁与源文件 blob 即磁盘字节，故对拍与反向都精确无损）。
 - `MANIFEST.sha256` 覆盖共享文件；原始判分日志（`evidence/raw/`）按 `.gitignore`
   收编为再生成工件，交付后 `verifier/run.sh` 现场重生成。
-- 全新空目录 clone 复验：**待跑**，结果与 SHA 回填 EVIDENCE §1 后本项才算关闭。
+- 全新空目录 clone 复验：**已跑**（2026-12-27，clone HEAD `b023d2b`），六分支
+  红绿与仓库内台账完全一致，台账回填 EVIDENCE §1，本项关闭。
 
 ## 5. 自述数字与实测一致
 
@@ -71,11 +75,11 @@
 | 参考解 32/32（各三轮） | `led_solution-ref.json`、`solution_run{,_r2,_r3}.txt`、`led_alt-ref.json`、`alt_run{,_r2,_r3}.txt` |
 | evade 恰红 3/3/1 | `led_evade-*.json` + `evade1/2_status_r2.json` + `evade3_run_r2.txt` |
 | 探针红集合 | `m1..m5_status.json` |
-| 共享 40 / 差异 15 文件 | `git ls-tree` 对拍输出（EVIDENCE §5 表） |
+| 共享 56 / 差异 15 文件 | `git ls-tree` 对拍输出（EVIDENCE §5 表） |
 | seed 指纹 | 六分支判分日志里的 `seed ok:` 行 |
 | 依赖版本与许可证 | `node_modules/<pkg>/package.json` 的 `version`/`license` 字段读取 |
 
-未做到（因此不声称）：克隆复验尚未执行；`c2` 未做多机器/多平台分布测（只在单机三轮）。
+未做到（因此不声称）：`c2` 未做多机器/多平台分布测（只在单机三轮 + 克隆内一轮）。
 
 ## 6. 合规与文案
 
