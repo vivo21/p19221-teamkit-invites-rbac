@@ -24,12 +24,23 @@ OS        Windows 11 (win32)；判分路径不依赖 shell 特性，见 TASK §4
 `npm ci --no-audit --no-fund` 一次（六分支 `package.json`/`package-lock.json` 逐字节一致），
 再逐分支 `git checkout` + `rm -rf .next` + `npm run build` + `npx vitest run`：
 
+克隆复验已于 2026-12-27 执行完毕。clone HEAD `b023d2b`（= part1 文档提交）；
+`npm ci --no-audit --no-fund` 退出码 0（216 packages，42s，日志 `clone_npm_ci.txt`）；
+逐分支 `git checkout` 后 build 与判分（日志都在 `_p19221-clone-check/evidence/raw/`）：
+
 | 分支 | clone 内 build | clone 内判分 | 红/绿 | 日志 |
 | --- | --- | --- | --- | --- |
-| （克隆复验在文档提交定稿后执行，结果见本节末「复验记录」） | | | | |
+| main | 0 | 1（应有红） | **25 红 / 7 绿**，红集与 §2 矩阵逐例一致 | `clone_main_build.txt` / `clone_main_run.txt` |
+| solution-ref | 0 | 0 | **0 红 / 32 绿** | `clone_solution-ref_build.txt` / `clone_solution-ref_run.txt` |
+| alt-ref | 0 | 0 | **0 红 / 32 绿** | `clone_alt-ref_build.txt` / `clone_alt-ref_run.txt` |
+| evade-1 | 0 | 1 | 恰红 **{i1, i5, c1}** / 29 绿 | `clone_evade-1_*` |
+| evade-2 | 0 | 1 | 恰红 **{p3, p4, p7}** / 29 绿 | `clone_evade-2_*` |
+| evade-3 | 0 | 1 | 恰红 **{c2}** / 31 绿 | `clone_evade-3_*` |
 
-复验记录（clone HEAD SHA、逐分支退出码、逐例计数）在第 2 枚文档提交后回填，
-回填后本文件与 `MANIFEST.sha256` 一并重算，见 §8 复现命令。
+六分支 clone 判分打印的 seed 报告去重后仍只有 §6 那两行，`tokens_sha256` 与仓库内
+六分支全新跑逐字节相同。第 2 枚提交只改 `EVIDENCE.md`、`SELF-CHECK.md`、
+`MANIFEST.sha256` 三个文件——不影响运行的代码文件与 `b023d2b` 逐字节一致，
+故克隆复验结论对最终 HEAD 依然成立。
 
 ## 2. 仓库内六分支台账（本轮全新跑）
 
@@ -134,7 +145,9 @@ evade-1 的 c1 拿到 `1×200 + 若干 500`（唯一约束兜住部分插入）�
 
 ## 5. 字节对拍与哈希
 
-六分支 `git ls-tree -r` 对比：**40 个文件逐字节一致**（含全部 `verifier/*`、
+六分支 `git ls-tree -r` 对比：**56 个文件逐字节一致**——40 个代码/配置/夹具
++ 16 个包装文件（六份文档、`solution/`、`alt/`、`evidence/evasion/`、
+`evidence/mutation/` 共 13 枚补丁，六分支同 blob）；含全部 `verifier/*`、
 `scripts/migrate.js`、`scripts/seed.mjs`、`migrations/001_init.sql`、`package.json`、
 `package-lock.json`、`vitest.config.ts`、`app/api/health|me|invitations/accept`、
 `app/api/tenants/[tid]/members/[mid]/{route,role/route}.ts`、`lib/{db,clock,mail,tokens,types,validation,schema}.ts`
