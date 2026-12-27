@@ -1,14 +1,14 @@
-import { pool } from "../db";
+import { pool, withTransaction } from "../db";
 import { ApiError, newId } from "../api";
 import { logAudit } from "../audit";
 import { INVITE_TTL_HOURS, now } from "../clock";
 import { hashToken, newToken } from "../tokens";
 import { sendInviteEmail } from "../mail";
-import { requireAction } from "../rbac";
+import { requireAction } from "../policy";
 import type { Actor } from "../session";
 import type { InvitationVM, Role } from "../types";
 
-/** 单租户同时有效的邀请上限（题面要求，基线没实现）。 */
+/** 单租户同时有效的邀请上限。 */
 export const MAX_ACTIVE_INVITES = 20;
 
 /** 服务层视图模型直接复用前端契约类型，避免两侧字段漂移。 */
@@ -19,17 +19,22 @@ function displayNameFrom(email: string): string {
   return local.replace(/[._-]+/g, " ").trim() || email;
 }
 
+/** effective=「此刻这条邀请实际算什么」；服务端出口统一计算，前端不做推断。 */
+function effectiveOf(status: string, expiresAt: Date, at: Date): InvitationVM["effective"] {
+  if (status === "revoked") return "revoked";
+  if (status === "accepted") return "accepted";
+  return expiresAt.getTime() <= at.getTime() ? "expired" : "pending";
+}
+
 export async function listInvitations(tenantId: string): Promise<InvitationRow[]> {
   const r = await pool.query(
     `SELECT id, tenant_id, email, role, status, created_at, expires_at, accepted_at
        FROM invitations WHERE tenant_id = $1 ORDER BY created_at DESC, id`,
     [tenantId],
   );
-  // 症状2（基线）：列表不判过期，expires_at 只当普通字段带回去，
-  // 所以「过期但未接受」的邀请在前端仍是 pending、撤销按钮也照旧可点。
+  const at = now();
   return r.rows.map((row) => {
     const expiresAt = row.expires_at as Date;
-    const effective = String(row.status);
     return {
       id: String(row.id),
       tenantId: String(row.tenant_id),
@@ -39,98 +44,155 @@ export async function listInvitations(tenantId: string): Promise<InvitationRow[]
       createdAt: (row.created_at as Date).toISOString(),
       expiresAt: expiresAt.toISOString(),
       acceptedAt: row.accepted_at ? (row.accepted_at as Date).toISOString() : null,
-      effective: effective as InvitationVM["effective"],
+      effective: effectiveOf(String(row.status), expiresAt, at),
     };
   });
 }
 
+/**
+ * 参考解 B 的重邀语义：不先 SELECT 再 UPDATE，而是一条 upsert 直接踩 001
+ * 就存在的部分唯一索引 (tenant_id,email) WHERE status='pending'：
+ * 冲突即续期，GREATEST 保证「续期严格更晚」，令牌不换（i2）。
+ * 新建路径在同事务里复查配额，越线即回滚——「先插后查」把配额判定与写入
+ * 压进同一个原子单元，与 A 解的 SELECT…FOR UPDATE 是不同锁型、同一契约。
+ */
 export async function createInvitation(
   tenantId: string,
   body: { email: string; role: string },
   actor: Actor,
-): Promise<{ id: string; token: string; email: string; role: string; expiresAt: string }> {
-  requireAction(actor.role, "invitation.create");
-  const token = newToken();
-  const id = newId("inv");
-  const expiresAt = new Date(now().getTime() + INVITE_TTL_HOURS * 3600_000);
-  // 症状2（基线）：不查同邮箱是否已有待接受邀请，重复邀请直接再插一条；
-  // 因为 001 里有「同租户同邮箱 pending 唯一」的部分索引，第二次请求会撞约束变成 500，
-  // 而不是题目要的「只更新有效期」。
-  // 症状7（基线）：也不检查活跃邀请上限 MAX_ACTIVE_INVITES。
-  await pool.query(
-    `INSERT INTO invitations (id, tenant_id, email, role, token_hash, status, created_by, expires_at)
-     VALUES ($1, $2, $3, $4, $5, 'pending', $6, $7)`,
-    [id, tenantId, body.email, body.role, hashToken(token), actor.memberId, expiresAt],
-  );
-  // 症状1（基线）：明文令牌另存 legacy 表，接受时按明文反查——库里因此留着明文。
-  await pool.query(`INSERT INTO invite_links (invitation_id, token) VALUES ($1, $2)`, [id, token]);
-  sendInviteEmail(body.email, `/join?token=${token}`);
-  await logAudit(tenantId, "invitation.create");
-  return { id, token, email: body.email, role: body.role, expiresAt: expiresAt.toISOString() };
+): Promise<{
+  id: string;
+  token: string | null;
+  email: string;
+  role: string;
+  expiresAt: string;
+  renewed: boolean;
+}> {
+  await requireAction(actor.role, "invitation.create");
+  return withTransaction(async (c) => {
+    const token = newToken();
+    const id = newId("inv");
+    const expiresAt = new Date(now().getTime() + INVITE_TTL_HOURS * 3600_000);
+    const up = await c.query(
+      `INSERT INTO invitations (id, tenant_id, email, role, token_hash, status, created_by, expires_at)
+       VALUES ($1, $2, $3, $4, $5, 'pending', $6, $7)
+       ON CONFLICT (tenant_id, email) WHERE status = 'pending'
+       DO UPDATE SET
+         expires_at = GREATEST(excluded.expires_at, invitations.expires_at + interval '60 seconds'),
+         role = excluded.role
+       RETURNING id, (xmax = 0) AS inserted, expires_at`,
+      [id, tenantId, body.email, body.role, hashToken(token), actor.memberId, expiresAt],
+    );
+    const row = up.rows[0];
+    const inserted = Boolean(row.inserted);
+    const storedExpiresAt = new Date(row.expires_at as unknown as string);
+
+    if (inserted) {
+      const active = await c.query(
+        `SELECT count(*)::int AS n FROM invitations
+          WHERE tenant_id = $1 AND status = 'pending' AND expires_at > $2`,
+        [tenantId, now()],
+      );
+      if (Number(active.rows[0].n) > MAX_ACTIVE_INVITES) {
+        throw new ApiError(409, "INVITE_QUOTA", `单租户最多 ${MAX_ACTIVE_INVITES} 条有效邀请`);
+      }
+      sendInviteEmail(body.email, `/join?token=${token}`);
+    }
+    await logAudit(c, tenantId, inserted ? "invitation.create" : "invitation.renew", {
+      actorId: actor.memberId,
+      actorEmail: actor.email,
+      targetType: "invitation",
+      targetId: String(row.id),
+    });
+    return {
+      id: String(row.id),
+      // 令牌只在「新建」时回显一次；续期沿用旧令牌，库里没有明文可回显。
+      token: inserted ? token : null,
+      email: body.email,
+      role: body.role,
+      expiresAt: storedExpiresAt.toISOString(),
+      renewed: !inserted,
+    };
+  });
 }
 
+/**
+ * 接受＝条件 UPDATE 认领：单语句原子把 pending 抢成 accepted，
+ * 并发接受只有一个人赢（c1）。席位占用用咨询锁而非表行锁：
+ * pg_advisory_xact_lock 按租户串行化「接受」，不锁 tenants 的任何行——
+ * 与 A 解锁型刻意不同，效果必须一致（c3/c4）。
+ * 业务写与审计同事务：审计炸掉整体回滚（c5）。
+ */
 export async function acceptInvitation(token: string): Promise<{
   memberId: string;
   tenantId: string;
   email: string;
   role: string;
 }> {
-  // 症状1（基线）：按明文令牌反查 legacy 表。
-  const link = await pool.query(
-    `SELECT i.id, i.tenant_id, i.email, i.role, i.status, i.expires_at
-       FROM invite_links l JOIN invitations i ON i.id = l.invitation_id
-      WHERE l.token = $1`,
-    [token],
-  );
-  if (!link.rowCount) throw new ApiError(410, "INVITE_INVALID", "邀请链接无效");
-  const inv = link.rows[0];
-  // 症状2（基线）：不看 status 与 expires_at —— 已撤销、已过期、已用过的链接都能再接受。
-  // 症状5（基线）：席位是「先查后插」，两个并发接受可以同时看到剩 1 席，结果超员。
-  const tenant = await pool.query(`SELECT seat_limit FROM tenants WHERE id = $1`, [inv.tenant_id]);
-  if (!tenant.rowCount) throw new ApiError(404, "TENANT_NOT_FOUND", "租户不存在");
-  const used = await pool.query(
-    `SELECT count(*)::int AS n FROM members WHERE tenant_id = $1`,
-    [inv.tenant_id],
-  );
-  if (Number(used.rows[0].n) >= Number(tenant.rows[0].seat_limit)) {
-    throw new ApiError(409, "SEATS_FULL", "席位已满");
-  }
-  const memberId = newId("mem");
-  const inserted = await pool.query(
-    `INSERT INTO members (id, tenant_id, email, display_name, role)
-     VALUES ($1, $2, $3, $4, $5)
-     ON CONFLICT (tenant_id, email) DO NOTHING
-     RETURNING id`,
-    [memberId, inv.tenant_id, inv.email, displayNameFrom(inv.email), inv.role],
-  );
-  const finalId = inserted.rowCount
-    ? String(inserted.rows[0].id)
-    : String(
-        (
-          await pool.query(`SELECT id FROM members WHERE tenant_id = $1 AND email = $2`, [
-            inv.tenant_id,
-            inv.email,
-          ])
-        ).rows[0].id,
-      );
-  // 症状1（基线）：只记 accepted_at，不把 status 置为 accepted，链接因此可以被无限次重复使用。
-  await pool.query(`UPDATE invitations SET accepted_at = now() WHERE id = $1`, [inv.id]);
-  await logAudit(String(inv.tenant_id), "invitation.accept");
-  return {
-    memberId: finalId,
-    tenantId: String(inv.tenant_id),
-    email: String(inv.email),
-    role: String(inv.role),
-  };
+  return withTransaction(async (c) => {
+    const h = hashToken(token);
+    const claimed = await c.query(
+      `UPDATE invitations
+          SET status = 'accepted', accepted_at = $2
+        WHERE token_hash = $1 AND status = 'pending' AND expires_at > $2
+        RETURNING id, tenant_id, email, role`,
+      [h, now()],
+    );
+    if (!claimed.rowCount) {
+      const exists = await c.query(`SELECT id, status FROM invitations WHERE token_hash = $1`, [h]);
+      if (!exists.rowCount) throw new ApiError(410, "INVITE_INVALID", "邀请链接无效或已被使用");
+      const st = String(exists.rows[0].status);
+      if (st === "pending") throw new ApiError(410, "INVITE_EXPIRED", "邀请已超过 72 小时有效期");
+      throw new ApiError(410, "INVITE_NOT_PENDING", "邀请已被撤销或已被使用");
+    }
+    const inv = claimed.rows[0];
+    await c.query(`SELECT pg_advisory_xact_lock(hashtext('teamkit_seats'), hashtext($1))`, [
+      inv.tenant_id,
+    ]);
+    const tenant = await c.query(`SELECT seat_limit FROM tenants WHERE id = $1`, [inv.tenant_id]);
+    if (!tenant.rowCount) throw new ApiError(404, "TENANT_NOT_FOUND", "租户不存在");
+    const used = await c.query(`SELECT count(*)::int AS n FROM members WHERE tenant_id = $1`, [
+      inv.tenant_id,
+    ]);
+    if (Number(used.rows[0].n) >= Number(tenant.rows[0].seat_limit)) {
+      throw new ApiError(409, "SEATS_FULL", "席位已满");
+    }
+    const memberId = newId("mem");
+    await c.query(
+      `INSERT INTO members (id, tenant_id, email, display_name, role)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [memberId, inv.tenant_id, inv.email, displayNameFrom(inv.email), inv.role],
+    );
+    await logAudit(c, String(inv.tenant_id), "invitation.accept", {
+      targetType: "invitation",
+      targetId: String(inv.id),
+    });
+    return {
+      memberId,
+      tenantId: String(inv.tenant_id),
+      email: String(inv.email),
+      role: String(inv.role),
+    };
+  });
 }
 
 export async function revokeInvitation(tenantId: string, invitationId: string, actor: Actor): Promise<void> {
-  requireAction(actor.role, "invitation.revoke");
-  // 症状8（基线）：不校验这条邀请属于路径里的租户。
-  const r = await pool.query(
-    `UPDATE invitations SET status = 'revoked' WHERE id = $1 AND status = 'pending' RETURNING id`,
-    [invitationId],
-  );
-  if (!r.rowCount) throw new ApiError(404, "INVITATION_NOT_FOUND", "邀请不存在或已不可撤销");
-  await logAudit(tenantId, "invitation.revoke");
+  await requireAction(actor.role, "invitation.revoke");
+  await withTransaction(async (c) => {
+    // 条件 UPDATE 即撤销的原子形态；tenant_id 进 WHERE，
+    // 跨租户的 id 探测同样 404（p8）。
+    const r = await c.query(
+      `UPDATE invitations SET status = 'revoked'
+        WHERE id = $1 AND tenant_id = $2 AND status = 'pending'
+        RETURNING id`,
+      [invitationId, tenantId],
+    );
+    if (!r.rowCount) throw new ApiError(404, "INVITATION_NOT_FOUND", "邀请不存在或当前不可撤销");
+    await logAudit(c, tenantId, "invitation.revoke", {
+      actorId: actor.memberId,
+      actorEmail: actor.email,
+      targetType: "invitation",
+      targetId: invitationId,
+    });
+  });
 }

@@ -71,9 +71,9 @@ export function MembersTable({
                       id={`role-select-${m.id}`}
                       data-testid={`role-select-${m.id}`}
                       value={value}
-                      // 症状4（基线）：按钮/控件是否可用只看前端判断，
-                      // 而且这里连「最后一名 owner」都还没禁，所以最后一名 owner 仍可被降级。
-                      disabled={isLastOwner && false}
+                      // 只剩一名 owner 时不给降级入口（f5）：服务端有 409 兜底，
+                      // 但把注定失败的操作摆在那里是 UI 的失职。
+                      disabled={isLastOwner}
                       onChange={(e) => onChangeRole(m.id, e.target.value as Role)}
                     >
                       {ROLE_OPTIONS.map((r) => (

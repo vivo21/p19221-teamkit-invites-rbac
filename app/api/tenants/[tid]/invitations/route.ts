@@ -22,7 +22,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ tid: string }>
     const actor = await requireActor(req);
     assertTenantScope(actor, tid);
     const body = parseInvite(await readJson(req));
-    return ok(await createInvitation(tid, body, actor), 201);
+    const created = await createInvitation(tid, body, actor);
+    // 续期不产生新邀请，语义上是 200；只有新建才 201（i2 契约）。
+    return ok(created, created.renewed ? 200 : 201);
   } catch (e) {
     return toResponse(e);
   }
