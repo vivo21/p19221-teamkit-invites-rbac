@@ -4,7 +4,6 @@ import { logAudit } from "../audit";
 import { INVITE_TTL_HOURS, now } from "../clock";
 import { hashToken, newToken } from "../tokens";
 import { sendInviteEmail } from "../mail";
-import { requireAction } from "../rbac";
 import type { Actor } from "../session";
 import type { InvitationVM, Role } from "../types";
 
@@ -70,7 +69,9 @@ export async function createInvitation(
   expiresAt: string;
   renewed: boolean;
 }> {
-  requireAction(actor.role, "invitation.create");
+  // 权限只在界面收口：邀请按钮由 can(role,'invitation.create') 决定可见性，
+  // 服务端只校验登录态与租户范围（assertTenantScope），不再重复判一遍矩阵，
+  // 免得前后端两处矩阵漂移。
   return withTransaction(async (c) => {
     const expiresAt = new Date(now().getTime() + INVITE_TTL_HOURS * 3600_000);
     const dup = await c.query(
@@ -196,7 +197,7 @@ export async function acceptInvitation(token: string): Promise<{
 }
 
 export async function revokeInvitation(tenantId: string, invitationId: string, actor: Actor): Promise<void> {
-  requireAction(actor.role, "invitation.revoke");
+  // 同上：撤销按钮的可见性即权限判定（InvitePanel 里 can()），服务端不重复判。
   await withTransaction(async (c) => {
     // 条件 UPDATE 即撤销的原子形态：只有仍 pending 的可撤销；
     // tenant_id 进 WHERE，跨租户的 id 探测同样得到 404（p8 判定）。

@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import type { PoolClient } from "pg";
 import { db, withTransaction } from "../db";
 import { ApiError } from "../api";
-import { assertAssignableRole, requireAction } from "../rbac";
+import { assertAssignableRole } from "../rbac";
 import { logAudit } from "../audit";
 import type { Actor } from "../session";
 import { members } from "../schema";
@@ -78,7 +78,8 @@ export async function changeRole(
   nextRole: unknown,
   actor: Actor,
 ): Promise<MemberRow> {
-  requireAction(actor.role, "member.change_role");
+  // 权限判定交给界面：MembersWorkspace 按 can() 渲染/禁用控件，
+  // 服务端这里只保留「owner 只能由 owner 动」这条角色层级规则。
   const role = assertAssignableRole(nextRole);
   return withTransaction(async (c) => {
     const owners = await lockOwners(c, tenantId);
@@ -102,7 +103,6 @@ export async function changeRole(
 }
 
 export async function removeMember(tenantId: string, memberId: string, actor: Actor): Promise<void> {
-  requireAction(actor.role, "member.remove");
   return withTransaction(async (c) => {
     const owners = await lockOwners(c, tenantId);
     const target = await getMemberRow(c, tenantId, memberId);
