@@ -1,0 +1,13 @@
+diff --git a/lib/service/invitations.ts b/lib/service/invitations.ts
+index 44d9f99..ff5dc8b 100644
+--- a/lib/service/invitations.ts
++++ b/lib/service/invitations.ts
+@@ -157,7 +157,7 @@ export async function acceptInvitation(token: string): Promise<{
+     const claimed = await c.query(
+       `UPDATE invitations
+           SET status = 'accepted', accepted_at = $2
+-        WHERE token_hash = $1 AND status = 'pending' AND expires_at > $2
++        WHERE token_hash = $1 AND expires_at > $2
+         RETURNING id, tenant_id, email, role`,
+       [h, now()],
+     );
