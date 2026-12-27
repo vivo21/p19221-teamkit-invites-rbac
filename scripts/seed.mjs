@@ -98,7 +98,9 @@ function buildRows() {
       invitations.push([id, t.id, email, role, sha256(tok), status, owner, createdAt, expiresAt, null]);
       links.push([id, tok, createdAt]);
     });
-    audits.push([t.id, "member.add", at(-500 + ti * 7)]);
+    // 每条种子审计都带上操作者与目标：a4「按目标反查」需要一个本来就存在、
+    // 不由接口造出来的目标记录；成员 id 是结构化的，min(id) 就是 01 号成员。
+    audits.push([t.id, "member.add", at(-500 + ti * 7), `${t.roles[0]}.${t.id}01@mailed.example`, "member", `mem_${t.id}_01`]);
   }
   return { tenants, members, invitations, links, sessions, audits };
 }
@@ -110,6 +112,14 @@ async function main() {
   try {
     const legacy = await client.query(`SELECT to_regclass('public.invite_links') AS r`);
     const hasLinks = legacy.rows[0].r !== null;
+    // 审计列守卫与 invite_links 守卫同理：基线 schema 没有这些列，
+    // 参考解的 002 迁移加上之后，同一份 seed 自动升级字段完整度。
+    const hasAuditTargets = (
+      await client.query(
+        `SELECT count(*)::int AS n FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'audit_log' AND column_name = 'target_id'`,
+      )
+    ).rows[0].n > 0;
     const targets = ["audit_log", "sessions", ...(hasLinks ? ["invite_links"] : []), "invitations", "members", "tenants"];
     await client.query(`TRUNCATE ${targets.join(", ")} RESTART IDENTITY CASCADE`);
     await client.query("BEGIN");
@@ -138,7 +148,15 @@ async function main() {
       await client.query("INSERT INTO sessions (token, member_id, created_at) VALUES ($1,$2,$3)", s);
     }
     for (const a of rows.audits) {
-      await client.query("INSERT INTO audit_log (tenant_id, action, created_at) VALUES ($1,$2,$3)", a);
+      if (hasAuditTargets) {
+        await client.query(
+          `INSERT INTO audit_log (tenant_id, action, created_at, actor_email, target_type, target_id, detail)
+           VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)`,
+          [a[0], a[1], a[2], a[3], a[4], a[5], JSON.stringify({ source: "seed" })],
+        );
+      } else {
+        await client.query("INSERT INTO audit_log (tenant_id, action, created_at) VALUES ($1,$2,$3)", [a[0], a[1], a[2]]);
+      }
     }
     await client.query("COMMIT");
 

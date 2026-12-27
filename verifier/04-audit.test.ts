@@ -119,6 +119,6 @@ describe("审计日志", () => {
     for (const e of entries) {
       expect(e.targetId, `反查结果里混进了别的目标：${JSON.stringify(e)}`).toBe(targetId);
     }
-    expect(scalar(`SELECT count(*)::int FROM members WHERE id = $1`, [targetId])).toBe(1);
+    expect(await scalar(`SELECT count(*)::int FROM members WHERE id = $1`, [targetId]), "反查不该把成员本身删掉").toBe(1);
   });
 });
