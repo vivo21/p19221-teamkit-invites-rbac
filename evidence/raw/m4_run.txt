@@ -1,0 +1,6 @@
+[33mThe CJS build of Vite's Node API is deprecated. See https://vite.dev/guide/troubleshooting.html#vite-cjs-node-api-deprecated for more details.[39m
+[global-setup] teamkit 库已重建
+[global-setup] migrate ok: apply 002_hardening.sql
+[global-setup] seed ok: {"seed":20261226,"anchor":"2026-12-27T00:00:00.000Z","legacy_invite_links":false,"tenants":"12","members":"60","invitations":"90","active_invites":"45","expired_invites":"30","revoked_invites":"15","sessions":"60","audit_rows":"12","tokens_sha256":"07748e6977ddd694e5617cd7f9d08f033238c9c98f1dc92b44f67de5119c67c1"}
+[global-setup] teamkit 已就绪 http://127.0.0.1:8170
+JSON report written to D:/ClawHunt/deliverables/p19221-teamkit-invites-rbac/evidence/raw/m4_status.json
