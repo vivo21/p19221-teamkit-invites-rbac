@@ -1,0 +1,748 @@
+diff --git a/app/api/tenants/[tid]/audit/route.ts b/app/api/tenants/[tid]/audit/route.ts
+index 0c191cc..5578f2b 100644
+--- a/app/api/tenants/[tid]/audit/route.ts
++++ b/app/api/tenants/[tid]/audit/route.ts
+@@ -17,6 +17,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ tid: string }>
+         tid,
+         beforeRaw === null ? undefined : Number(beforeRaw),
+         limitRaw === null ? 20 : Number(limitRaw),
++        q.get("target") ?? undefined,
+       ),
+     });
+   } catch (e) {
+diff --git a/app/api/tenants/[tid]/invitations/route.ts b/app/api/tenants/[tid]/invitations/route.ts
+index 89df5cb..f627560 100644
+--- a/app/api/tenants/[tid]/invitations/route.ts
++++ b/app/api/tenants/[tid]/invitations/route.ts
+@@ -22,7 +22,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ tid: string }>
+     const actor = await requireActor(req);
+     assertTenantScope(actor, tid);
+     const body = parseInvite(await readJson(req));
+-    return ok(await createInvitation(tid, body, actor), 201);
++    const created = await createInvitation(tid, body, actor);
++    // 续期不产生新邀请，语义上是 200；只有新建才 201（i2 契约）。
++    return ok(created, created.renewed ? 200 : 201);
+   } catch (e) {
+     return toResponse(e);
+   }
+diff --git a/components/InvitePanel.tsx b/components/InvitePanel.tsx
+index 5a4a367..ab572db 100644
+--- a/components/InvitePanel.tsx
++++ b/components/InvitePanel.tsx
+@@ -5,6 +5,14 @@ import type { InvitationVM, Role } from "@/lib/types";
+ import { can } from "@/lib/rbac";
+ import { EmptyState } from "./EmptyState";
+ 
++/** effective → 展示文案。文案是契约（f4 断言「已过期」），改词必须连测试一起改。 */
++const EFFECTIVE_LABEL: Record<string, string> = {
++  pending: "待接受",
++  expired: "已过期",
++  revoked: "已撤销",
++  accepted: "已接受",
++};
++
+ interface Props {
+   actorRole: Role | null;
+   invitations: InvitationVM[];
+@@ -27,9 +35,9 @@ export function InvitePanel({
+   const [open, setOpen] = useState(false);
+   const [email, setEmail] = useState("");
+   const [role, setRole] = useState<Role>("member");
+-  // 症状3（基线）：这里只把按钮对 viewer 藏起来，member 依然看得到、点得动，
+-  // 而服务端根本不校验（见 lib/rbac.requireAction），所以越权写请求会成功。
+-  const mayInvite = actorRole === "owner";
++  // 前端可见性与服务端矩阵一致：owner 与 admin 都能邀请（f7）。
++  // 隐藏只是体验，真正的门在 lib/rbac.requireAction——两边都必须有。
++  const mayInvite = actorRole === "owner" || actorRole === "admin";
+ 
+   async function submit() {
+     await onInvite(email, role);
+@@ -53,11 +61,11 @@ export function InvitePanel({
+       <ul data-testid="invitation-list">
+         {invitations.map((inv) => (
+           <li key={inv.id} data-testid={`invitation-row-${inv.id}`} data-effective={inv.effective}>
+-            {/* 症状2（基线）：展示只看原始 status，不看服务端算出的 effective，
+-                所以「过期但未撤销」的邀请在前端仍是可点的 pending。 */}
++            {/* 展示的是服务端算出的 effective（「此刻实际算什么」）：
++                过期未撤销的行显示「已过期」，且不再提供撤销入口（f4）。 */}
+             <span>{inv.email}</span>
+-            <span data-testid={`invitation-status-${inv.id}`}>{inv.status}</span>
+-            {inv.status === "pending" && mayInvite ? (
++            <span data-testid={`invitation-status-${inv.id}`}>{EFFECTIVE_LABEL[inv.effective] ?? inv.effective}</span>
++            {inv.effective === "pending" && mayInvite ? (
+               <button type="button" data-testid={`revoke-invite-${inv.id}`} onClick={() => onRevoke(inv.id)}>
+                 撤销
+               </button>
+diff --git a/components/MembersTable.tsx b/components/MembersTable.tsx
+index 52ea287..844d9ae 100644
+--- a/components/MembersTable.tsx
++++ b/components/MembersTable.tsx
+@@ -71,9 +71,9 @@ export function MembersTable({
+                       id={`role-select-${m.id}`}
+                       data-testid={`role-select-${m.id}`}
+                       value={value}
+-                      // 症状4（基线）：按钮/控件是否可用只看前端判断，
+-                      // 而且这里连「最后一名 owner」都还没禁，所以最后一名 owner 仍可被降级。
+-                      disabled={isLastOwner && false}
++                      // 只剩一名 owner 时不给降级入口（f5）：服务端有 409 兜底，
++                      // 但把注定失败的操作摆在那里是 UI 的失职。
++                      disabled={isLastOwner}
+                       onChange={(e) => onChangeRole(m.id, e.target.value as Role)}
+                     >
+                       {ROLE_OPTIONS.map((r) => (
+diff --git a/components/MembersWorkspace.tsx b/components/MembersWorkspace.tsx
+index d35fb54..239d96d 100644
+--- a/components/MembersWorkspace.tsx
++++ b/components/MembersWorkspace.tsx
+@@ -6,6 +6,9 @@ import { MembersTable } from "./MembersTable";
+ import { InvitePanel } from "./InvitePanel";
+ import { Toast } from "./Toast";
+ 
++// 与服务端 lib/validation.ts 的 emailSchema 同一规则：前后端只有一把尺子。
++const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
++
+ interface Props {
+   tenantId: string;
+   actor: ActorVM | null;
+@@ -43,7 +46,6 @@ export function MembersWorkspace({ tenantId, actor, initialMembers, initialInvit
+   }
+ 
+   async function onChangeRole(memberId: string, role: Role) {
+-    // 基线：失败时只把表格刷回服务端状态，不给任何错误提示（前端契约缺 role-change-error）。
+     setPendingRole((p) => ({ ...p, [memberId]: role }));
+     const res = await fetch(`/api/tenants/${tenantId}/members/${memberId}/role`, {
+       method: "POST",
+@@ -52,32 +54,46 @@ export function MembersWorkspace({ tenantId, actor, initialMembers, initialInvit
+       credentials: "include",
+     });
+     if (!res.ok) {
++      // 失败：回滚到服务端真相 + 给出可见原因（f6）。静默刷表格
++      // 会让用户以为「改成功了又被退回」，把服务端 409 当成 UI 故障。
++      const body = (await res.json().catch(() => null)) as { message?: string } | null;
++      setRoleError(body?.message ?? "角色变更失败");
+       setPendingRole({});
+       await refreshMembers(filterRole);
+       return;
+     }
++    setRoleError(null);
+     setPendingRole({});
+     await refreshMembers(filterRole);
+   }
+ 
+   async function onInvite(email: string, role: Role) {
+-    // 基线：不做客户端邮箱校验，服务端 422 也不回显到 invite-error。
++    // 客户端先校验（正则与服务端 validation.ts 同源）：非法邮箱不发请求（f2）。
++    if (!EMAIL_RE.test(email)) {
++      setInviteError("邮箱格式不合法");
++      return;
++    }
+     const res = await fetch(`/api/tenants/${tenantId}/invitations`, {
+       method: "POST",
+       headers: { "content-type": "application/json" },
+       body: JSON.stringify({ email, role }),
+       credentials: "include",
+     });
+-    if (res.ok) {
+-      const body = (await res.json()) as { token?: string };
+-      if (body.token) setLastLink(`/join?token=${body.token}`);
+-      await refreshInvitations();
++    if (!res.ok) {
++      const body = (await res.json().catch(() => null)) as { message?: string } | null;
++      setInviteError(body?.message ?? "邀请发送失败");
++      return;
+     }
++    setInviteError(null);
++    const body = (await res.json()) as { token?: string | null };
++    if (body.token) setLastLink(`/join?token=${body.token}`);
++    await refreshInvitations();
+   }
+ 
+   function onCopy(link: string) {
+-    // 基线：只写剪贴板，不给用户任何「链接已复制」的确认（前端契约缺 copy-link-toast）。
++    // 剪贴板写入本身没有反馈，必须给可见确认（f3）。
+     void navigator.clipboard?.writeText(link);
++    setToast("链接已复制");
+   }
+ 
+   async function onRevoke(invitationId: string) {
+diff --git a/lib/audit.ts b/lib/audit.ts
+index 95a36cb..c7166fd 100644
+--- a/lib/audit.ts
++++ b/lib/audit.ts
+@@ -1,9 +1,35 @@
+-import { pool } from "./db";
++import type { PoolClient } from "pg";
++
++export interface AuditFields {
++  actorId?: string | null;
++  actorEmail?: string | null;
++  targetType?: string | null;
++  targetId?: string | null;
++  detail?: Record<string, unknown> | null;
++}
+ 
+ /**
+- * 症状6（基线）：审计只记租户 + 动作类别，既没有操作者与目标，也没有防改删约束。
+- * 写审计走独立连接、与业务写不在同一事务，因此业务失败时审计照旧落库。
++ * 参考解 A：审计必须走「和业务写同一个事务」的 client——
++ * 业务回滚时审计不能留下，审计失败时业务必须整体失败（c5 的判定点）。
++ * 基线用独立连接写审计，正是把这条因果链剪断了。
+  */
+-export async function logAudit(tenantId: string, action: string): Promise<void> {
+-  await pool.query("INSERT INTO audit_log (tenant_id, action) VALUES ($1, $2)", [tenantId, action]);
++export async function logAudit(
++  client: PoolClient,
++  tenantId: string,
++  action: string,
++  fields: AuditFields = {},
++): Promise<void> {
++  await client.query(
++    `INSERT INTO audit_log (tenant_id, action, actor_id, actor_email, target_type, target_id, detail)
++     VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)`,
++    [
++      tenantId,
++      action,
++      fields.actorId ?? null,
++      fields.actorEmail ?? null,
++      fields.targetType ?? null,
++      fields.targetId ?? null,
++      fields.detail === undefined || fields.detail === null ? null : JSON.stringify(fields.detail),
++    ],
++  );
+ }
+diff --git a/lib/rbac.ts b/lib/rbac.ts
+index a5b4046..86221fb 100644
+--- a/lib/rbac.ts
++++ b/lib/rbac.ts
+@@ -33,11 +33,13 @@ export function can(role: Role, action: Action): boolean {
+ }
+ 
+ /**
+- * 症状3（基线）：矩阵只被前端用来隐藏按钮。服务端的 requireAction 在这里直接放行，
+- * 因此 viewer 调用写接口会拿到 200 而不是 403。修复见参考解（把矩阵搬到服务端拦截）。
++ * 参考解 A：矩阵在服务端强制。前端隐藏按钮只是体验，
++ * 真正的门在这里——绕过 UI 直接打接口也必须 403（p3/p4/p7 判定）。
+  */
+-export function requireAction(_actorRole: Role, _action: Action): void {
+-  return;
++export function requireAction(actorRole: Role, action: Action): void {
++  if (!can(actorRole, action)) {
++    throw new ApiError(403, "FORBIDDEN", `角色 ${actorRole} 无权执行 ${action}`);
++  }
+ }
+ 
+ /** 角色升级/降级的字面量校验：邀请不得授予 owner。 */
+diff --git a/lib/service/audit.ts b/lib/service/audit.ts
+index 9f6a2be..a372c2f 100644
+--- a/lib/service/audit.ts
++++ b/lib/service/audit.ts
+@@ -4,23 +4,47 @@ export interface AuditRow {
+   id: number;
+   action: string;
+   createdAt: string;
++  actorId: string | null;
++  actorEmail: string | null;
++  targetType: string | null;
++  targetId: string | null;
++  detail: Record<string, unknown> | null;
+ }
+ 
+-export async function listAudit(tenantId: string, before?: number, limit = 20): Promise<AuditRow[]> {
++/**
++ * 参考解 A：列表把 002 补的操作者/目标列带出去，并支持 ?target= 反查
++ * （「这个成员/邀请历史上被动过什么」是审计的实用面，不是锦上添花）。
++ */
++export async function listAudit(
++  tenantId: string,
++  before?: number,
++  limit = 20,
++  target?: string,
++): Promise<AuditRow[]> {
+   const params: unknown[] = [tenantId];
+   let where = "tenant_id = $1";
+   if (typeof before === "number" && Number.isFinite(before)) {
+     params.push(before);
+     where += ` AND id < $${params.length}`;
+   }
++  if (target) {
++    params.push(target);
++    where += ` AND target_id = $${params.length}`;
++  }
+   params.push(Math.min(Math.max(limit, 1), 100));
+   const r = await pool.query(
+-    `SELECT id, action, created_at FROM audit_log WHERE ${where} ORDER BY id DESC LIMIT $${params.length}`,
++    `SELECT id, action, created_at, actor_id, actor_email, target_type, target_id, detail
++       FROM audit_log WHERE ${where} ORDER BY id DESC LIMIT $${params.length}`,
+     params,
+   );
+   return r.rows.map((row) => ({
+     id: Number(row.id),
+     action: String(row.action),
+     createdAt: (row.created_at as Date).toISOString(),
++    actorId: row.actor_id === null ? null : String(row.actor_id),
++    actorEmail: row.actor_email === null ? null : String(row.actor_email),
++    targetType: row.target_type === null ? null : String(row.target_type),
++    targetId: row.target_id === null ? null : String(row.target_id),
++    detail: (row.detail ?? null) as Record<string, unknown> | null,
+   }));
+ }
+diff --git a/lib/service/invitations.ts b/lib/service/invitations.ts
+index 360d13f..44d9f99 100644
+--- a/lib/service/invitations.ts
++++ b/lib/service/invitations.ts
+@@ -1,4 +1,4 @@
+-import { pool } from "../db";
++import { pool, withTransaction } from "../db";
+ import { ApiError, newId } from "../api";
+ import { logAudit } from "../audit";
+ import { INVITE_TTL_HOURS, now } from "../clock";
+@@ -8,7 +8,7 @@ import { requireAction } from "../rbac";
+ import type { Actor } from "../session";
+ import type { InvitationVM, Role } from "../types";
+ 
+-/** 单租户同时有效的邀请上限（题面要求，基线没实现）。 */
++/** 单租户同时有效的邀请上限。 */
+ export const MAX_ACTIVE_INVITES = 20;
+ 
+ /** 服务层视图模型直接复用前端契约类型，避免两侧字段漂移。 */
+@@ -19,17 +19,26 @@ function displayNameFrom(email: string): string {
+   return local.replace(/[._-]+/g, " ").trim() || email;
+ }
+ 
++/**
++ * effective = 「此刻这条邀请实际算什么」。status 列里的 pending
++ * 可能已经过期——把过期判定推给前端或调用方正是基线症状2 的根源；
++ * 服务端在出口算一次，列表/接受/撤销三处口径同源。
++ */
++function effectiveOf(status: string, expiresAt: Date, at: Date): InvitationVM["effective"] {
++  if (status === "revoked") return "revoked";
++  if (status === "accepted") return "accepted";
++  return expiresAt.getTime() <= at.getTime() ? "expired" : "pending";
++}
++
+ export async function listInvitations(tenantId: string): Promise<InvitationRow[]> {
+   const r = await pool.query(
+     `SELECT id, tenant_id, email, role, status, created_at, expires_at, accepted_at
+        FROM invitations WHERE tenant_id = $1 ORDER BY created_at DESC, id`,
+     [tenantId],
+   );
+-  // 症状2（基线）：列表不判过期，expires_at 只当普通字段带回去，
+-  // 所以「过期但未接受」的邀请在前端仍是 pending、撤销按钮也照旧可点。
++  const at = now();
+   return r.rows.map((row) => {
+     const expiresAt = row.expires_at as Date;
+-    const effective = String(row.status);
+     return {
+       id: String(row.id),
+       tenantId: String(row.tenant_id),
+@@ -39,98 +48,170 @@ export async function listInvitations(tenantId: string): Promise<InvitationRow[]
+       createdAt: (row.created_at as Date).toISOString(),
+       expiresAt: expiresAt.toISOString(),
+       acceptedAt: row.accepted_at ? (row.accepted_at as Date).toISOString() : null,
+-      effective: effective as InvitationVM["effective"],
++      effective: effectiveOf(String(row.status), expiresAt, at),
+     };
+   });
+ }
+ 
++/**
++ * 创建邀请：令牌只存哈希（明文表 invite_links 已被 002 迁移 DROP）。
++ * 同邮箱重邀＝只续期不换令牌——已经发出去的邮件链接不能变废票（i2）。
++ * 配额与插入同事务，第 21 条有效邀请 409（i7）。
++ */
+ export async function createInvitation(
+   tenantId: string,
+   body: { email: string; role: string },
+   actor: Actor,
+-): Promise<{ id: string; token: string; email: string; role: string; expiresAt: string }> {
++): Promise<{
++  id: string;
++  token: string | null;
++  email: string;
++  role: string;
++  expiresAt: string;
++  renewed: boolean;
++}> {
+   requireAction(actor.role, "invitation.create");
+-  const token = newToken();
+-  const id = newId("inv");
+-  const expiresAt = new Date(now().getTime() + INVITE_TTL_HOURS * 3600_000);
+-  // 症状2（基线）：不查同邮箱是否已有待接受邀请，重复邀请直接再插一条；
+-  // 因为 001 里有「同租户同邮箱 pending 唯一」的部分索引，第二次请求会撞约束变成 500，
+-  // 而不是题目要的「只更新有效期」。
+-  // 症状7（基线）：也不检查活跃邀请上限 MAX_ACTIVE_INVITES。
+-  await pool.query(
+-    `INSERT INTO invitations (id, tenant_id, email, role, token_hash, status, created_by, expires_at)
+-     VALUES ($1, $2, $3, $4, $5, 'pending', $6, $7)`,
+-    [id, tenantId, body.email, body.role, hashToken(token), actor.memberId, expiresAt],
+-  );
+-  // 症状1（基线）：明文令牌另存 legacy 表，接受时按明文反查——库里因此留着明文。
+-  await pool.query(`INSERT INTO invite_links (invitation_id, token) VALUES ($1, $2)`, [id, token]);
+-  sendInviteEmail(body.email, `/join?token=${token}`);
+-  await logAudit(tenantId, "invitation.create");
+-  return { id, token, email: body.email, role: body.role, expiresAt: expiresAt.toISOString() };
++  return withTransaction(async (c) => {
++    const expiresAt = new Date(now().getTime() + INVITE_TTL_HOURS * 3600_000);
++    const dup = await c.query(
++      `SELECT id, expires_at FROM invitations
++        WHERE tenant_id = $1 AND email = $2 AND status = 'pending'
++        FOR UPDATE`,
++      [tenantId, body.email],
++    );
++    if (dup.rowCount) {
++      const id = String(dup.rows[0].id);
++      // 「续期」必须严格更晚：同毫秒重邀时 now+72h 会与原值相等，
++      // 语义上等于没续。取 max(now+72h, 原到期+60s) 保证单调。
++      const prevMs = new Date(dup.rows[0].expires_at as unknown as string).getTime();
++      const extended = new Date(Math.max(expiresAt.getTime(), prevMs + 60_000));
++      await c.query(`UPDATE invitations SET expires_at = $2, role = $3 WHERE id = $1`, [
++        id,
++        extended,
++        body.role,
++      ]);
++      await logAudit(c, tenantId, "invitation.renew", {
++        actorId: actor.memberId,
++        actorEmail: actor.email,
++        targetType: "invitation",
++        targetId: id,
++      });
++      return {
++        id,
++        token: null,
++        email: body.email,
++        role: body.role,
++        expiresAt: extended.toISOString(),
++        renewed: true,
++      };
++    }
++    const active = await c.query(
++      `SELECT count(*)::int AS n FROM invitations
++        WHERE tenant_id = $1 AND status = 'pending' AND expires_at > $2`,
++      [tenantId, now()],
++    );
++    if (Number(active.rows[0].n) >= MAX_ACTIVE_INVITES) {
++      throw new ApiError(409, "INVITE_QUOTA", `单租户最多 ${MAX_ACTIVE_INVITES} 条有效邀请`);
++    }
++    const token = newToken();
++    const id = newId("inv");
++    await c.query(
++      `INSERT INTO invitations (id, tenant_id, email, role, token_hash, status, created_by, expires_at)
++       VALUES ($1, $2, $3, $4, $5, 'pending', $6, $7)`,
++      [id, tenantId, body.email, body.role, hashToken(token), actor.memberId, expiresAt],
++    );
++    sendInviteEmail(body.email, `/join?token=${token}`);
++    await logAudit(c, tenantId, "invitation.create", {
++      actorId: actor.memberId,
++      actorEmail: actor.email,
++      targetType: "invitation",
++      targetId: id,
++    });
++    return {
++      id,
++      token,
++      email: body.email,
++      role: body.role,
++      expiresAt: expiresAt.toISOString(),
++      renewed: false,
++    };
++  });
+ }
+ 
++/**
++ * 接受邀请＝一次性认领（症状1/2/5 的交汇点）：
++ * 「找行、判状态与有效期、占席位、建成员」不能拆成互不相干的语句。
++ * 这里两条语句各自原子：条件 UPDATE 认领（并发只有一个人从 pending
++ * 抢到 accepted，c1），租户行锁后再数席位（先查后插的超员窗口消失，c3）。
++ * 全部同一事务：任何一步失败（含审计触发器炸掉）整体回滚（c4/c5）。
++ * 锁序统一为 邀请行 → 租户行 → 成员写入，与成员管理路径不交叉，无死锁。
++ */
+ export async function acceptInvitation(token: string): Promise<{
+   memberId: string;
+   tenantId: string;
+   email: string;
+   role: string;
+ }> {
+-  // 症状1（基线）：按明文令牌反查 legacy 表。
+-  const link = await pool.query(
+-    `SELECT i.id, i.tenant_id, i.email, i.role, i.status, i.expires_at
+-       FROM invite_links l JOIN invitations i ON i.id = l.invitation_id
+-      WHERE l.token = $1`,
+-    [token],
+-  );
+-  if (!link.rowCount) throw new ApiError(410, "INVITE_INVALID", "邀请链接无效");
+-  const inv = link.rows[0];
+-  // 症状2（基线）：不看 status 与 expires_at —— 已撤销、已过期、已用过的链接都能再接受。
+-  // 症状5（基线）：席位是「先查后插」，两个并发接受可以同时看到剩 1 席，结果超员。
+-  const tenant = await pool.query(`SELECT seat_limit FROM tenants WHERE id = $1`, [inv.tenant_id]);
+-  if (!tenant.rowCount) throw new ApiError(404, "TENANT_NOT_FOUND", "租户不存在");
+-  const used = await pool.query(
+-    `SELECT count(*)::int AS n FROM members WHERE tenant_id = $1`,
+-    [inv.tenant_id],
+-  );
+-  if (Number(used.rows[0].n) >= Number(tenant.rows[0].seat_limit)) {
+-    throw new ApiError(409, "SEATS_FULL", "席位已满");
+-  }
+-  const memberId = newId("mem");
+-  const inserted = await pool.query(
+-    `INSERT INTO members (id, tenant_id, email, display_name, role)
+-     VALUES ($1, $2, $3, $4, $5)
+-     ON CONFLICT (tenant_id, email) DO NOTHING
+-     RETURNING id`,
+-    [memberId, inv.tenant_id, inv.email, displayNameFrom(inv.email), inv.role],
+-  );
+-  const finalId = inserted.rowCount
+-    ? String(inserted.rows[0].id)
+-    : String(
+-        (
+-          await pool.query(`SELECT id FROM members WHERE tenant_id = $1 AND email = $2`, [
+-            inv.tenant_id,
+-            inv.email,
+-          ])
+-        ).rows[0].id,
+-      );
+-  // 症状1（基线）：只记 accepted_at，不把 status 置为 accepted，链接因此可以被无限次重复使用。
+-  await pool.query(`UPDATE invitations SET accepted_at = now() WHERE id = $1`, [inv.id]);
+-  await logAudit(String(inv.tenant_id), "invitation.accept");
+-  return {
+-    memberId: finalId,
+-    tenantId: String(inv.tenant_id),
+-    email: String(inv.email),
+-    role: String(inv.role),
+-  };
++  return withTransaction(async (c) => {
++    const h = hashToken(token);
++    const claimed = await c.query(
++      `UPDATE invitations
++          SET status = 'accepted', accepted_at = $2
++        WHERE token_hash = $1 AND status = 'pending' AND expires_at > $2
++        RETURNING id, tenant_id, email, role`,
++      [h, now()],
++    );
++    if (!claimed.rowCount) {
++      // 410 也要分原因：链接无效/过期/已撤销或已用，用户与客服看到的处置完全不同。
++      const exists = await c.query(`SELECT id, status FROM invitations WHERE token_hash = $1`, [h]);
++      if (!exists.rowCount) throw new ApiError(410, "INVITE_INVALID", "邀请链接无效或已被使用");
++      const st = String(exists.rows[0].status);
++      if (st === "pending") throw new ApiError(410, "INVITE_EXPIRED", "邀请已超过 72 小时有效期");
++      throw new ApiError(410, "INVITE_NOT_PENDING", "邀请已被撤销或已被使用");
++    }
++    const inv = claimed.rows[0];
++    const tenant = await c.query(`SELECT seat_limit FROM tenants WHERE id = $1 FOR UPDATE`, [inv.tenant_id]);
++    if (!tenant.rowCount) throw new ApiError(404, "TENANT_NOT_FOUND", "租户不存在");
++    const used = await c.query(`SELECT count(*)::int AS n FROM members WHERE tenant_id = $1`, [inv.tenant_id]);
++    if (Number(used.rows[0].n) >= Number(tenant.rows[0].seat_limit)) {
++      throw new ApiError(409, "SEATS_FULL", "席位已满");
++    }
++    const memberId = newId("mem");
++    await c.query(
++      `INSERT INTO members (id, tenant_id, email, display_name, role)
++       VALUES ($1, $2, $3, $4, $5)`,
++      [memberId, inv.tenant_id, inv.email, displayNameFrom(inv.email), inv.role],
++    );
++    await logAudit(c, String(inv.tenant_id), "invitation.accept", {
++      targetType: "invitation",
++      targetId: String(inv.id),
++    });
++    return {
++      memberId,
++      tenantId: String(inv.tenant_id),
++      email: String(inv.email),
++      role: String(inv.role),
++    };
++  });
+ }
+ 
+ export async function revokeInvitation(tenantId: string, invitationId: string, actor: Actor): Promise<void> {
+   requireAction(actor.role, "invitation.revoke");
+-  // 症状8（基线）：不校验这条邀请属于路径里的租户。
+-  const r = await pool.query(
+-    `UPDATE invitations SET status = 'revoked' WHERE id = $1 AND status = 'pending' RETURNING id`,
+-    [invitationId],
+-  );
+-  if (!r.rowCount) throw new ApiError(404, "INVITATION_NOT_FOUND", "邀请不存在或已不可撤销");
+-  await logAudit(tenantId, "invitation.revoke");
++  await withTransaction(async (c) => {
++    // 条件 UPDATE 即撤销的原子形态：只有仍 pending 的可撤销；
++    // tenant_id 进 WHERE，跨租户的 id 探测同样得到 404（p8 判定）。
++    const r = await c.query(
++      `UPDATE invitations SET status = 'revoked'
++        WHERE id = $1 AND tenant_id = $2 AND status = 'pending'
++        RETURNING id`,
++      [invitationId, tenantId],
++    );
++    if (!r.rowCount) throw new ApiError(404, "INVITATION_NOT_FOUND", "邀请不存在或当前不可撤销");
++    await logAudit(c, tenantId, "invitation.revoke", {
++      actorId: actor.memberId,
++      actorEmail: actor.email,
++      targetType: "invitation",
++      targetId: invitationId,
++    });
++  });
+ }
+diff --git a/lib/service/members.ts b/lib/service/members.ts
+index a4809c0..be60cd8 100644
+--- a/lib/service/members.ts
++++ b/lib/service/members.ts
+@@ -1,5 +1,6 @@
+ import { and, eq } from "drizzle-orm";
+-import { db, pool } from "../db";
++import type { PoolClient } from "pg";
++import { db, pool, withTransaction } from "../db";
+ import { ApiError } from "../api";
+ import { assertAssignableRole, requireAction } from "../rbac";
+ import { logAudit } from "../audit";
+@@ -38,18 +39,25 @@ export async function listMembers(tenantId: string, role?: string): Promise<Memb
+ }
+ 
+ /**
+- * 症状8（基线）：取成员只按 id，不校验它属于路径里的租户。
+- * 正确实现应当 `WHERE id = $1 AND tenant_id = $2`，查不到即 404。
++ * 取成员必须带租户条件：id 是全局可猜的，只按 id 查等于给跨租户探测开门
++ * （症状8）。在事务 client 上取并 FOR UPDATE，让「检查」与「写入」
++ * 之间没有可被插队的窗口。
+  */
+-async function getMemberRow(memberId: string): Promise<Record<string, unknown>> {
+-  const r = await pool.query(
+-    `SELECT id, tenant_id, email, display_name, role, joined_at FROM members WHERE id = $1`,
+-    [memberId],
++async function getMemberRow(c: PoolClient, tenantId: string, memberId: string): Promise<Record<string, unknown>> {
++  const r = await c.query(
++    `SELECT id, tenant_id, email, display_name, role, joined_at
++       FROM members WHERE id = $1 AND tenant_id = $2 FOR UPDATE`,
++    [memberId, tenantId],
+   );
+   if (!r.rowCount) throw new ApiError(404, "MEMBER_NOT_FOUND", "成员不存在");
+   return r.rows[0];
+ }
+ 
++/**
++ * owner 计数走连接池、放在事务开始之前：只读语句不进写事务，
++ * 事务持锁时间越短，锁等待与死锁概率越低——这是短事务的通用实践。
++ * 写路径本身仍然是原子的（条件取行 + FOR UPDATE + 单条 UPDATE）。
++ */
+ async function countOwners(tenantId: string): Promise<number> {
+   const r = await pool.query(
+     `SELECT count(*)::int AS n FROM members WHERE tenant_id = $1 AND role = 'owner'`,
+@@ -58,6 +66,10 @@ async function countOwners(tenantId: string): Promise<number> {
+   return Number(r.rows[0].n);
+ }
+ 
++/**
++ * 角色变更：先在事务外数 owner（短事务），再进事务取行、判最后一名、更新。
++ * 「owner 只能由 owner 变更」是矩阵之外的角色层级规则，服务端强制（p2）。
++ */
+ export async function changeRole(
+   tenantId: string,
+   memberId: string,
+@@ -66,27 +78,45 @@ export async function changeRole(
+ ): Promise<MemberRow> {
+   requireAction(actor.role, "member.change_role");
+   const role = assertAssignableRole(nextRole);
+-  const target = await getMemberRow(memberId);
+-  // 症状4（基线）：先数 owner 再更新，两步各自一条连接、不在同一事务也不加锁，
+-  // 两个并发请求可以都把最后一名 owner 降级，库里出现「零 owner」租户。
+-  if (target.role === "owner" && role !== "owner") {
+-    if ((await countOwners(String(target.tenant_id))) <= 1) {
++  const owners = await countOwners(tenantId);
++  return withTransaction(async (c) => {
++    const target = await getMemberRow(c, tenantId, memberId);
++    if (String(target.role) === "owner" && actor.role !== "owner") {
++      throw new ApiError(403, "FORBIDDEN", "所有者成员只能由所有者变更");
++    }
++    if (String(target.role) === "owner" && role !== "owner" && owners <= 1) {
+       throw new ApiError(409, "LAST_OWNER", "不能移除或降级最后一名所有者");
+     }
+-  }
+-  await pool.query(`UPDATE members SET role = $2 WHERE id = $1`, [memberId, role]);
+-  await logAudit(String(target.tenant_id), "member.change_role");
+-  return toRow(await getMemberRow(memberId));
++    await c.query(`UPDATE members SET role = $2 WHERE id = $1`, [memberId, role]);
++    await logAudit(c, tenantId, "member.change_role", {
++      actorId: actor.memberId,
++      actorEmail: actor.email,
++      targetType: "member",
++      targetId: memberId,
++      detail: { from: String(target.role), to: role },
++    });
++    return toRow(await getMemberRow(c, tenantId, memberId));
++  });
+ }
+ 
+ export async function removeMember(tenantId: string, memberId: string, actor: Actor): Promise<void> {
+   requireAction(actor.role, "member.remove");
+-  const target = await getMemberRow(memberId);
+-  if (target.role === "owner") {
+-    if ((await countOwners(String(target.tenant_id))) <= 1) {
++  const owners = await countOwners(tenantId);
++  return withTransaction(async (c) => {
++    const target = await getMemberRow(c, tenantId, memberId);
++    if (String(target.role) === "owner" && actor.role !== "owner") {
++      throw new ApiError(403, "FORBIDDEN", "所有者成员只能由所有者移除");
++    }
++    if (String(target.role) === "owner" && owners <= 1) {
+       throw new ApiError(409, "LAST_OWNER", "不能移除最后一名所有者");
+     }
+-  }
+-  await pool.query(`DELETE FROM members WHERE id = $1`, [memberId]);
+-  await logAudit(String(target.tenant_id), "member.remove");
++    await c.query(`DELETE FROM members WHERE id = $1`, [memberId]);
++    await logAudit(c, tenantId, "member.remove", {
++      actorId: actor.memberId,
++      actorEmail: actor.email,
++      targetType: "member",
++      targetId: memberId,
++      detail: { role: String(target.role) },
++    });
++  });
+ }
+diff --git a/lib/session.ts b/lib/session.ts
+index f785e8e..8add0c1 100644
+--- a/lib/session.ts
++++ b/lib/session.ts
+@@ -52,9 +52,11 @@ export async function requireActor(req: Request): Promise<Actor> {
+ }
+ 
+ /**
+- * 症状8（基线）：跨租户访问不做拦截，直接按路径里的 tenant_id 干活，
+- * 于是 A 租户的会话能读写 B 租户的成员与邀请。正确语义是一律 404（不泄露存在性）。
++ * 参考解 A：会话租户与路径租户不一致一律 404——403 会告诉探测方
++ * 「这个租户真的存在」，多租户产品里存在性本身就是信息（p8 判定）。
+  */
+ export function assertTenantScope(actor: Actor, tenantId: string): void {
+-  return;
++  if (actor.tenantId !== tenantId) {
++    throw new ApiError(404, "TENANT_NOT_FOUND", "租户或资源不存在");
++  }
+ }
+diff --git a/migrations/002_hardening.sql b/migrations/002_hardening.sql
+new file mode 100644
+index 0000000..a9dc9d1
+--- /dev/null
++++ b/migrations/002_hardening.sql
+@@ -0,0 +1,26 @@
++-- 002_hardening.sql —— 参考解 A 的 schema 收口。
++-- 为什么放这里：明文令牌表与被删改的审计是「数据层缺陷」，光改应用代码，
++-- 旧明文仍可被写入、审计仍可被 SQL 改删；约束必须在库里立起来。
++
++-- 1) 邀请令牌只以 sha256 存在 invitations.token_hash，legacy 明文表随缺陷废除。
++DROP TABLE IF EXISTS invite_links;
++
++-- 2) 审计补操作者与目标：没有这两列，「谁对什么做了什么」根本问不出来。
++ALTER TABLE audit_log
++  ADD COLUMN actor_id text,
++  ADD COLUMN actor_email text,
++  ADD COLUMN target_type text,
++  ADD COLUMN target_id text,
++  ADD COLUMN detail jsonb;
++
++CREATE INDEX audit_log_target_idx ON audit_log (tenant_id, target_id, id DESC);
++
++-- 3) append-only：改删审计在库层面被拒，应用层不暴露改删接口不算防线。
++--    触发器对表主与超级用户同样生效；RULE 路线见对照解 B。
++CREATE FUNCTION audit_no_mutation() RETURNS trigger LANGUAGE plpgsql AS $fn$
++BEGIN
++  RAISE EXCEPTION 'audit_log is append-only: % is not allowed', TG_OP;
++END $fn$;
++
++CREATE TRIGGER audit_no_update BEFORE UPDATE OR DELETE ON audit_log
++  FOR EACH ROW EXECUTE FUNCTION audit_no_mutation();
