@@ -75,7 +75,7 @@
 | 参考解 32/32（各三轮） | `led_solution-ref.json`、`solution_run{,_r2,_r3}.txt`、`led_alt-ref.json`、`alt_run{,_r2,_r3}.txt` |
 | evade 恰红 3/3/1 | `led_evade-*.json` + `evade1/2_status_r2.json` + `evade3_run_r2.txt` |
 | 探针红集合 | `m1..m5_status.json` |
-| 共享 56 / 差异 15 文件 | `git ls-tree` 对拍输出（EVIDENCE §5 表） |
+| 共享 57（MANIFEST 自列 56）/ 差异 15 文件 | `git ls-tree` 对拍输出（EVIDENCE §5 表） |
 | seed 指纹 | 六分支判分日志里的 `seed ok:` 行 |
 | 依赖版本与许可证 | `node_modules/<pkg>/package.json` 的 `version`/`license` 字段读取 |
 

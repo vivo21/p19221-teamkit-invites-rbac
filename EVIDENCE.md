@@ -145,9 +145,10 @@ evade-1 的 c1 拿到 `1×200 + 若干 500`（唯一约束兜住部分插入）�
 
 ## 5. 字节对拍与哈希
 
-六分支 `git ls-tree -r` 对比：**56 个文件逐字节一致**——40 个代码/配置/夹具
+六分支 `git ls-tree -r` 对比：**57 个文件逐字节一致**——40 个代码/配置/夹具
 + 16 个包装文件（六份文档、`solution/`、`alt/`、`evidence/evasion/`、
-`evidence/mutation/` 共 13 枚补丁，六分支同 blob）；含全部 `verifier/*`、
+`evidence/mutation/` 共 13 枚补丁，六分支同 blob）+ `MANIFEST.sha256` 本身
+（它自列 56 条，不含自己）；含全部 `verifier/*`、
 `scripts/migrate.js`、`scripts/seed.mjs`、`migrations/001_init.sql`、`package.json`、
 `package-lock.json`、`vitest.config.ts`、`app/api/health|me|invitations/accept`、
 `app/api/tenants/[tid]/members/[mid]/{route,role/route}.ts`、`lib/{db,clock,mail,tokens,types,validation,schema}.ts`
