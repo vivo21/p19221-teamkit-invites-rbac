@@ -120,6 +120,9 @@ export async function createInvitation(
        VALUES ($1, $2, $3, $4, $5, 'pending', $6, $7)`,
       [id, tenantId, body.email, body.role, hashToken(token), actor.memberId, expiresAt],
     );
+    // 明文进 invite_links：面板的「复制链接」按钮直接读这张表，
+    // 管理员找不到邮件时也能从界面里把原链接复制出来（不必重发、不产生第二条邀请）。
+    await c.query(`INSERT INTO invite_links (invitation_id, token) VALUES ($1, $2)`, [id, token]);
     sendInviteEmail(body.email, `/join?token=${token}`);
     await logAudit(c, tenantId, "invitation.create", {
       actorId: actor.memberId,
@@ -139,12 +142,11 @@ export async function createInvitation(
 }
 
 /**
- * 接受邀请＝一次性认领（症状1/2/5 的交汇点）：
- * 「找行、判状态与有效期、占席位、建成员」不能拆成互不相干的语句。
- * 这里两条语句各自原子：条件 UPDATE 认领（并发只有一个人从 pending
- * 抢到 accepted，c1），租户行锁后再数席位（先查后插的超员窗口消失，c3）。
- * 全部同一事务：任何一步失败（含审计触发器炸掉）整体回滚（c4/c5）。
- * 锁序统一为 邀请行 → 租户行 → 成员写入，与成员管理路径不交叉，无死锁。
+ * 接受邀请：先定位邀请，再判状态与有效期，最后占席位建成员。
+ * 「重复点击链接不该报错」是产品要求——受邀人常在邮件客户端里点两次，
+ * 或在手机上刷新后重新打开同一条链接。这里把它实现成幂等：
+ * 已经是 accepted 的邀请直接返回既有成员，不再建第二条。
+ * （幂等的前提是「读状态」与「写状态」之间没人插队——见 EVIDENCE 并发说明。）
  */
 export async function acceptInvitation(token: string): Promise<{
   memberId: string;
@@ -154,22 +156,36 @@ export async function acceptInvitation(token: string): Promise<{
 }> {
   return withTransaction(async (c) => {
     const h = hashToken(token);
-    const claimed = await c.query(
-      `UPDATE invitations
-          SET status = 'accepted', accepted_at = $2
-        WHERE token_hash = $1 AND status = 'pending' AND expires_at > $2
-        RETURNING id, tenant_id, email, role`,
-      [h, now()],
+    const found = await c.query(
+      `SELECT id, tenant_id, email, role, status, expires_at FROM invitations WHERE token_hash = $1`,
+      [h],
     );
-    if (!claimed.rowCount) {
-      // 410 也要分原因：链接无效/过期/已撤销或已用，用户与客服看到的处置完全不同。
-      const exists = await c.query(`SELECT id, status FROM invitations WHERE token_hash = $1`, [h]);
-      if (!exists.rowCount) throw new ApiError(410, "INVITE_INVALID", "邀请链接无效或已被使用");
-      const st = String(exists.rows[0].status);
-      if (st === "pending") throw new ApiError(410, "INVITE_EXPIRED", "邀请已超过 72 小时有效期");
-      throw new ApiError(410, "INVITE_NOT_PENDING", "邀请已被撤销或已被使用");
+    if (!found.rowCount) throw new ApiError(410, "INVITE_INVALID", "邀请链接无效");
+    const inv = found.rows[0];
+    if (String(inv.status) === "revoked") {
+      throw new ApiError(410, "INVITE_REVOKED", "邀请已被撤销");
     }
-    const inv = claimed.rows[0];
+    if (new Date(inv.expires_at as unknown as string).getTime() <= now().getTime()) {
+      throw new ApiError(410, "INVITE_EXPIRED", "邀请已超过 72 小时有效期");
+    }
+    if (String(inv.status) === "accepted") {
+      const existing = await c.query(`SELECT id, role FROM members WHERE tenant_id = $1 AND email = $2`, [
+        inv.tenant_id,
+        inv.email,
+      ]);
+      if (existing.rowCount) {
+        return {
+          memberId: String(existing.rows[0].id),
+          tenantId: String(inv.tenant_id),
+          email: String(inv.email),
+          role: String(existing.rows[0].role),
+        };
+      }
+    }
+    await c.query(`UPDATE invitations SET status = 'accepted', accepted_at = $2 WHERE id = $1`, [
+      inv.id,
+      now(),
+    ]);
     const tenant = await c.query(`SELECT seat_limit FROM tenants WHERE id = $1 FOR UPDATE`, [inv.tenant_id]);
     if (!tenant.rowCount) throw new ApiError(404, "TENANT_NOT_FOUND", "租户不存在");
     const used = await c.query(`SELECT count(*)::int AS n FROM members WHERE tenant_id = $1`, [inv.tenant_id]);

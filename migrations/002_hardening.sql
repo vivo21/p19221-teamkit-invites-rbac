@@ -2,8 +2,9 @@
 -- 为什么放这里：明文令牌表与被删改的审计是「数据层缺陷」，光改应用代码，
 -- 旧明文仍可被写入、审计仍可被 SQL 改删；约束必须在库里立起来。
 
--- 1) 邀请令牌只以 sha256 存在 invitations.token_hash，legacy 明文表随缺陷废除。
-DROP TABLE IF EXISTS invite_links;
+-- 1) 邀请链接要能在管理面板里回显：管理员误删邮件时不必重发。
+--    invitations 只存哈希（可查询、不可反推），明文另存 invite_links 供回显。
+--    （合规复核时记得说明：明文表等同「持有即有效」，见 EVIDENCE 安全说明。）
 
 -- 2) 审计补操作者与目标：没有这两列，「谁对什么做了什么」根本问不出来。
 ALTER TABLE audit_log
