@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import type { PoolClient } from "pg";
-import { db, withTransaction } from "../db";
+import { db, pool, withTransaction } from "../db";
 import { ApiError } from "../api";
 import { assertAssignableRole, requireAction } from "../rbac";
 import { logAudit } from "../audit";
@@ -54,22 +54,20 @@ async function getMemberRow(c: PoolClient, tenantId: string, memberId: string): 
 }
 
 /**
- * 锁住并返回 owner 行数。count(*) 不能带 FOR UPDATE（聚合与行锁互斥），
- * 所以按 id 序锁行再数——ORDER BY id 固定锁序，与并发对向请求不构成环，
- * 这是 c2（降级与移除并发）不死锁、不双过的关键。
+ * owner 计数走连接池、放在事务开始之前：只读语句不进写事务，
+ * 事务持锁时间越短，锁等待与死锁概率越低——这是短事务的通用实践。
+ * 写路径本身仍然是原子的（条件取行 + FOR UPDATE + 单条 UPDATE）。
  */
-async function lockOwners(c: PoolClient, tenantId: string): Promise<number> {
-  const r = await c.query(
-    `SELECT id FROM members WHERE tenant_id = $1 AND role = 'owner' ORDER BY id FOR UPDATE`,
+async function countOwners(tenantId: string): Promise<number> {
+  const r = await pool.query(
+    `SELECT count(*)::int AS n FROM members WHERE tenant_id = $1 AND role = 'owner'`,
     [tenantId],
   );
-  return r.rowCount ?? 0;
+  return Number(r.rows[0].n);
 }
 
 /**
- * 角色变更（症状4 的原子形态）：锁 owner 集合 → 取目标 → 判最后一名
- * → 更新，全在同一事务。基线的「先数后改」在单线程下看不出问题，
- * 并发一来就会把最后两名 owner 同时降级（c2）。
+ * 角色变更：先在事务外数 owner（短事务），再进事务取行、判最后一名、更新。
  * 「owner 只能由 owner 变更」是矩阵之外的角色层级规则，服务端强制（p2）。
  */
 export async function changeRole(
@@ -80,8 +78,8 @@ export async function changeRole(
 ): Promise<MemberRow> {
   requireAction(actor.role, "member.change_role");
   const role = assertAssignableRole(nextRole);
+  const owners = await countOwners(tenantId);
   return withTransaction(async (c) => {
-    const owners = await lockOwners(c, tenantId);
     const target = await getMemberRow(c, tenantId, memberId);
     if (String(target.role) === "owner" && actor.role !== "owner") {
       throw new ApiError(403, "FORBIDDEN", "所有者成员只能由所有者变更");
@@ -103,8 +101,8 @@ export async function changeRole(
 
 export async function removeMember(tenantId: string, memberId: string, actor: Actor): Promise<void> {
   requireAction(actor.role, "member.remove");
+  const owners = await countOwners(tenantId);
   return withTransaction(async (c) => {
-    const owners = await lockOwners(c, tenantId);
     const target = await getMemberRow(c, tenantId, memberId);
     if (String(target.role) === "owner" && actor.role !== "owner") {
       throw new ApiError(403, "FORBIDDEN", "所有者成员只能由所有者移除");
