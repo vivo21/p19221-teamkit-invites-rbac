@@ -233,7 +233,7 @@ describe("权限矩阵与服务端校验", () => {
     );
     const membersBefore = await scalar(`SELECT count(*)::int FROM members WHERE tenant_id = 'inkworks'`);
 
-    const checks: [string, () => Promise<{ status: number; body: unknown }]][] = [
+    const checks: [string, () => Promise<{ status: number; body: unknown }>][] = [
       ["GET members", () => api("GET", "/api/tenants/inkworks/members", { token: tokens.owner })],
       ["GET audit", () => api("GET", "/api/tenants/inkworks/audit", { token: tokens.owner })],
       ["POST invite", () => createInvite("inkworks", tokens.owner, "p8-cross@mailed.example", "member")],

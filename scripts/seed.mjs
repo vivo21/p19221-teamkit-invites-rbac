@@ -47,7 +47,7 @@ const at = (hours) => new Date(ANCHOR_MS + hours * HOUR).toISOString();
  * - riverstone 预置 22 条有效邀请 + 40 席位 → 并发接受样本池。
  */
 const TENANTS = [
-  { id: "acme", name: "Acme 工坊", seat: 8, roles: ["owner", "admin", "member", "member", "member", "viewer"], invites: { expired: 3, active: 1, revoked: 2 } },
+  { id: "acme", name: "Acme 工坊", seat: 14, roles: ["owner", "admin", "member", "member", "member", "viewer"], invites: { expired: 3, active: 1, revoked: 2 } },
   { id: "northwind", name: "Northwind 物流", seat: 4, roles: ["owner", "admin", "member"], invites: { expired: 2, active: 0, revoked: 1 } },
   { id: "globex", name: "Globex 材料", seat: 3, roles: ["owner", "member", "member"], invites: { expired: 2, active: 0, revoked: 1 } },
   { id: "inkworks", name: "Inkworks 印刷", seat: 6, roles: ["owner", "admin", "member", "member", "viewer"], invites: { expired: 3, active: 1, revoked: 1 } },

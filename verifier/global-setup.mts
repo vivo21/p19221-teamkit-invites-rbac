@@ -68,9 +68,15 @@ export default async function setup(): Promise<() => Promise<void>> {
     throw new Error("缺少 .next：先执行 npm run build（或直接跑 verifier/run.sh）");
   }
 
+  // Node 22 起，不带 shell 就不能 spawn .cmd（EPERM/EINVAL）。直接跑 next 的 bin 入口，
+  // 三个平台同一条路径，也避免判分依赖 PATH 里的 npx。
+  const nextBin = path.join(ROOT, "node_modules", "next", "dist", "bin", "next");
+  if (!fs.existsSync(nextBin)) {
+    throw new Error("缺少 node_modules/next/dist/bin/next：先执行 npm ci");
+  }
   const server: ChildProcess = spawn(
-    process.platform === "win32" ? "npx.cmd" : "npx",
-    ["next", "start", "-p", String(PORT)],
+    process.execPath,
+    [nextBin, "start", "-p", String(PORT)],
     {
       cwd: ROOT,
       stdio: ["ignore", "pipe", "pipe"],

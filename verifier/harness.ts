@@ -108,7 +108,7 @@ export async function setExpiry(invitationId: string, hoursFromAnchor: number): 
 
 export async function inviteRow(invitationId: string) {
   return one(
-    `SELECT id, tenant_id, email, role, status, expires_at, accepted_at FROM invitations WHERE id = $1`,
+    `SELECT id, tenant_id, email, role, status, created_at, expires_at, accepted_at FROM invitations WHERE id = $1`,
     [invitationId],
   );
 }
@@ -133,6 +133,29 @@ export async function plaintextTokenHits(token: string): Promise<string[]> {
     if (Number(r[0]?.n ?? 0) > 0) hits.push(`${c.table_name}.${c.column_name}`);
   }
   return hits;
+}
+
+/**
+ * 并发窗口强制器：harness 事务对租户 members 行持 FOR UPDATE 锁 N 毫秒。
+ * 为什么需要它：普通 SELECT 计数不被行锁挡住，但 UPDATE/DELETE 会排队——
+ * 「先数 owner 再更新」的实现于是在锁窗口里完成计数、在释放后才写入，
+ * 竞态从「看调度运气」变成「必然重叠」。没有这个窗口，c2 的红绿会随
+ * 操作系统调度翻转，判分台账就不成立。原子实现（行锁/咨询锁/串行化）
+ * 会被窗口挡住并在释放后重查，结果不变。
+ */
+export async function holdMemberLocks(tenantId: string, holdMs: number): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(`SELECT id FROM members WHERE tenant_id = $1 FOR UPDATE`, [tenantId]);
+    await new Promise((r) => setTimeout(r, holdMs));
+    await client.query("COMMIT");
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw e;
+  } finally {
+    client.release();
+  }
 }
 
 /** 审计防改删的检查：直接试 SQL UPDATE/DELETE，能改就是没约束。 */

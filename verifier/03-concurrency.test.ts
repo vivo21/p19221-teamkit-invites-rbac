@@ -8,6 +8,7 @@ import {
   countOwners,
   createInvite,
   errBody,
+  holdMemberLocks,
   idFrom,
   one,
   q,
@@ -58,12 +59,19 @@ describe("并发与原子性", () => {
     const t1 = await sessionToken("owner.fabrikam01@mailed.example");
     const t2 = await sessionToken("owner.fabrikam02@mailed.example");
 
+    // 不加窗口时两条请求常被 OS 调度成先后执行，「数 owner 再更新」侥幸通过；
+    // 行锁窗口把计数阶段压进重叠区，非原子实现必现零 owner，原子实现必然自洽。
+    const window = holdMemberLocks("fabrikam", 500);
+    await new Promise((r) => setTimeout(r, 120)); // 确保锁已到手再发车
     const [demote, remove] = await Promise.all([
       api("POST", `/api/tenants/fabrikam/members/${o2}/role`, { token: t1, body: { role: "member" } }),
       api("DELETE", `/api/tenants/fabrikam/members/${o1}`, { token: t2 }),
     ]);
+    await window;
     // 允许其中一条成功，但两条都成功就意味着租户再也没有 owner。
     expect(await countOwners("fabrikam"), `两个动作后剩余 owner 必须 ≥1（响应 ${demote.status}/${remove.status}）`).toBeGreaterThanOrEqual(1);
+    // 夹具复位：c2 判定后 fabrikam 可能已被打穿，恢复双 owner 让后续用例在正确的世界跑。
+    await q(`UPDATE members SET role = 'owner' WHERE tenant_id = 'fabrikam' AND id IN ($1, $2)`, [o1, o2]);
   });
 
   it("c3 只剩 1 席时并发接受，绝不超员", async () => {
